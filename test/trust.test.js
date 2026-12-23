@@ -18,7 +18,17 @@ ok('privacy page: local, Worker, direct requests, opt-in features', secs.length 
 const all = secs.map((s) => s[1].join(' ')).join(' ');
 ok('privacy page names every outside service', ['CoinGecko', 'open.er-api.com', 'unpkg.com', 'cdnjs.cloudflare.com', 'Yahoo', 'Steam'].every((h) => all.includes(h)));
 ok('privacy page covers sync, sharing and exchange connections', /Cloud sync/.test(all) && /Share & Compare/.test(all) && /Exchange connections/.test(all));
+ok('privacy page names bank, broker and wallet connections, Eurostat, the chart library, push services and the Worker check (P-03)',
+  ['FinTS', 'GoCardless', 'SnapTrade', 'mempool.space', 'Blockscout', 'Solana', 'Eurostat', 'chart library', 'push service', 'once a minute'].every((h) => all.includes(h)));
+ok('the MCP line says where the answers go (P-04)', /answers go to the assistant/.test(all) && /provider/.test(all));
+ok('"no amounts" is said of market data only (P-05)', /For market data, amounts and quantities are not sent/.test(all) && /answers contain amounts/.test(all));
+// a host the app or the Worker talks to must be named on the page
+const fs = require('fs'), path = require('path');
+const wallets = fs.readFileSync(path.join(__dirname, '..', 'cf-worker', 'wallets.js'), 'utf8');
+ok('every wallet service in the Worker is named', [...new Set(wallets.match(/mempool\.space|blockscout|solana/g))].every((h) => all.toLowerCase().includes(h)));
 I.setLang('de');
+const de = T.privacySections().map((s) => s[1].join(' ')).join(' ');
+ok('German page too', ['FinTS', 'GoCardless', 'Eurostat', 'Chart-Bibliothek', 'Push-Dienst', 'einmal pro Minute', 'Cloud-Modell'].every((h) => de.includes(h)));
 ok('German disclaimer', /Keine Steuer- oder Anlageberatung/.test(T.disclaimerText('tax')) && /deutsche, österreichische, Schweizer und US-Steuerregeln/.test(T.disclaimerText('tax')));
 ok('German privacy page', T.privacySections()[0][0] === 'Bleibt auf diesem Gerät');
 I.setLang(null);

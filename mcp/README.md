@@ -2,8 +2,9 @@
 
 A local, read-only [MCP](https://modelcontextprotocol.io) server over your MAERMIN portfolio. It lets an AI assistant on your computer, such as Claude Desktop or Claude Code, answer questions about your positions, transactions, returns, dividends and taxes.
 
-- **Everything runs on your machine.** It decrypts your encrypted vault backup in memory with your password, using the app's own `crypto-vault.js`. No server ever sees your data in plaintext.
-- **No network.** The only exception is `--sync`, which reads your newest data from **your own** Worker, and only as ciphertext.
+- **The server runs on your machine.** It decrypts your encrypted vault backup in memory with your password, using the app's own `crypto-vault.js`.
+- **Its answers go to your assistant.** If the assistant uses a cloud model, such as Claude, they are sent to its provider. Start with the default (no amounts) and limit the tools with `--scopes` if that matters to you.
+- **No network requests of its own.** The only exception is `--sync`, which reads your newest data from **your own** Worker, and only as ciphertext.
 - **Read-only.** It can't change anything in MAERMIN.
 - **Credentials are dropped** before any tool runs: API keys, bank, exchange and wallet connections, the push subscription, and your taxpayer name and tax ID.
 - **Amounts are hidden by default.** Tools answer in percentages until you start the server with `--amounts`.
