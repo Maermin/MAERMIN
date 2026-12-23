@@ -86,37 +86,22 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   }
   // Options (category 'options': quantity = contracts, price = premium per
   // share) do not belong in the share FIFO - it ignored the contract size and
-  // lost short positions (AUDIT BUG-022). The options engine's signed book
-  // gives the realised premium per contract: a closed contract is realised on
-  // its last trade, one still open at expiry on the expiry day (expired
-  // worthless; an exercise is booked by the user as a closing trade).
-  function optionDisposals(transactions, year, rate, fxAt) {
+  // lost short positions (AUDIT BUG-022). The options engine books them per
+  // contract, one row per closing trade or expiry; under German law the premium
+  // of a written option counts on the day it is received.
+  function optionDisposals(transactions, year, rate, fxAt, german) {
     var OE = optionsApi();
-    if (!OE || !OE.buildOptionPositions) return [];
-    var rows = (transactions || []).filter(function (tx) { return tx && tx.category === 'options'; });
-    if (!rows.length) return [];
-    var dates = {};
-    rows.forEach(function (tx) {
-      var k = OE.contractSymbol ? OE.contractSymbol(tx) : tx.symbol;
-      var d = String(tx.date || '').slice(0, 10);
-      var e = dates[k] || (dates[k] = { first: d, last: d });
-      if (d < e.first) e.first = d;
-      if (d > e.last) e.last = d;
-    });
-    var today = (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
+    if (!OE || !OE.optionLots) return [];
     var out = [];
-    OE.buildOptionPositions(rows, { exchangeRate: rate, fxAt: fxAt }).forEach(function (pos) {
-      var span = dates[pos.symbol] || {};
-      var date = pos.side === 'closed' ? span.last : (pos.expiry && pos.expiry < today ? pos.expiry : null);
-      if (!date) return; // still open: nothing realised yet
-      if (year && parseInt(date.slice(0, 4), 10) !== year) return;
-      var cost = pos.premiumPaidEUR + pos.feesEUR;
-      out.push({
-        symbol: String(pos.symbol || '').toUpperCase(), category: 'options', symbolName: '',
-        quantity: Math.abs(pos.netContracts) || pos.txCount,
-        acquisitionDate: span.first || date, disposalDate: date,
-        holdingPeriodDays: 0, longTerm: false,
-        proceeds: pos.premiumReceivedEUR, costBasis: cost, gain: pos.netPremiumEUR
+    OE.optionLots(transactions, { exchangeRate: rate, fxAt: fxAt, premiumAtReceipt: german }).forEach(function (c) {
+      c.disposals.forEach(function (d) {
+        if (year && parseInt(d.date.slice(0, 4), 10) !== year) return;
+        out.push({
+          symbol: c.symbol.toUpperCase(), category: 'options', symbolName: '', quantity: d.qty,
+          acquisitionDate: d.openDate, disposalDate: d.date,
+          holdingPeriodDays: 0, longTerm: false,
+          proceeds: d.proceeds, costBasis: d.costBasis, gain: d.gain
+        });
       });
     });
     return out;
@@ -160,7 +145,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   }
 
   // Splits are applied by the caller (build), so the ledger must not re-apply.
-  function fifo(transactions, year, rate, fxAt, perWallet, depots) {
+  function fifo(transactions, year, rate, fxAt, perWallet, depots, german) {
     var shares = (transactions || []).filter(function (tx) { return !(tx && tx.category === 'options'); });
     var L = ledger().build(shares, { exchangeRate: rate, fxAt: fxAt, applyCorporateActions: false, perWallet: perWallet ? ['crypto'] : undefined,
       depots: depots && depots.length ? depots : undefined });
@@ -178,7 +163,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         });
       });
     });
-    disposals = disposals.concat(optionDisposals(transactions, year, rate, fxAt));
+    disposals = disposals.concat(optionDisposals(transactions, year, rate, fxAt, german));
     disposals.sort(function (a, b) { return a.disposalDate < b.disposalDate ? -1 : (a.disposalDate > b.disposalDate ? 1 : 0); });
     return disposals;
   }
@@ -284,7 +269,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
     var perWallet = cryptoPerWallet(opts);
     var depots = separateDepots(opts);
-    var disposals = fifo(txs, year, rate, fxAt, perWallet, depots);
+    var disposals = fifo(txs, year, rate, fxAt, perWallet, depots, jurisdiction === 'de');
     // P5-4.9: Austria has its own cost rule (moving average per depot and
     // wallet, no fees, crypto swaps not realised) - its disposals replace FIFO.
     var austrianDetail = null;
@@ -482,10 +467,24 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         // user's fund-type classification or the X-Ray fund heuristic - the
         // same rule the Tax view uses for the advisor's pots.
         var LT = (typeof window !== 'undefined') && window.MaerminLookThrough;
-        var isFund = (typeof opts.isFund === 'function') ? opts.isFund : function (sym, name) {
+        // A holding stored under its ISIN is known as a fund only by its name,
+        // which dividends and Vorabpauschalen do not carry: look it up.
+        var nameOf = {};
+        txs.forEach(function (tx) { var s = String((tx && tx.symbol) || '').toUpperCase(), n = tx && (tx.symbolName || tx.name); if (s && n && !nameOf[s]) nameOf[s] = n; });
+        var fundRule = (typeof opts.isFund === 'function') ? opts.isFund : function (sym, name) {
           if (fundTypes[sym] && fundTypes[sym] !== 'none') return true;
           return !!(LT && LT.isFundCandidate && LT.isFundCandidate(sym, name));
         };
+        var isFund = function (sym, name) { return fundRule(sym, name || nameOf[sym]); };
+        // Only foreign tax can be credited (sec. 32d (5) EStG): not the German
+        // tax a bank withheld on a German share, and nothing on a fund payout
+        // (the Teilfreistellung stands in for it since 2018).
+        var WHT = (typeof window !== 'undefined' && window.MaerminWithholding) || null;
+        var countryOf = (typeof opts.countryOf === 'function') ? opts.countryOf : function (sym) { return WHT && WHT.countryOf ? WHT.countryOf(sym) : null; };
+        var isGerman = function (sym) { return /^DE[A-Z0-9]{9}\d$/.test(sym) || countryOf(sym) === 'DE'; };
+        var kapDividends = dividends.map(function (d) {
+          return { symbol: d.symbol, gross: d.gross, withholding: (fundTypes[d.symbol] && fundTypes[d.symbol] !== 'none') || isFund(d.symbol) || isGerman(d.symbol) ? 0 : d.withholding };
+        });
         var potOf = function (d) { return (d.category === 'stocks' && !isFund(d.symbol, d.symbolName)) ? 'shares' : 'other'; };
         // Private sales (sec. 23 EStG): crypto, CS2 skins and physical
         // commodities by default; a per-symbol class override ("SYMBOL|class"
@@ -524,7 +523,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         var capital = GT.computeGermanTaxDetailed({
           carryIn: { shares: carryIn.shares, other: carryIn.other },
           disposals: capitalDisposals,
-          dividends: dividends.map(function (d) { return { symbol: d.symbol, gross: d.gross, withholding: d.withholding }; }),
+          dividends: kapDividends,
           interestIncome: interestIncome,
           vorabpauschalen: vorabpauschalen,
           fundTypes: fundTypes,
@@ -566,7 +565,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         // mapping (anlage-kap.js): which items are funds, of which type.
         capital.kapInputs = {
           disposals: capitalDisposals,
-          dividends: dividends.map(function (d) { return { symbol: d.symbol, gross: d.gross, withholding: d.withholding }; }),
+          dividends: kapDividends,
           interestIncome: interestIncome, vorabpauschalen: vorabpauschalen, fundTypes: fundTypes,
           fundSymbols: (function () { var m = {}; capitalDisposals.concat(dividends).concat(vorabpauschalen).forEach(function (x) { if (x && isFund(x.symbol)) m[x.symbol] = true; }); return m; })()
         };

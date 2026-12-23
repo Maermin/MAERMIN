@@ -2485,7 +2485,7 @@ taSparer: 'Sparerpauschbetrag',
     opStrikeReq: 'Strike must be a number greater than 0.',
     opExpiryReq: 'Expiry must be a valid date (YYYY-MM-DD).',
     opSizeReq: 'Contract size must be a number greater than 0.',
-    opFootnote: 'Valuation is intrinsic-only (no time value, no Greeks): an estimate from the current underlying price, not a market quote. Options are tracked separately and are not part of the portfolio value or tax figures. Not investment advice.',
+    opFootnote: 'Valuation is intrinsic-only (no time value, no Greeks): an estimate from the current underlying price, not a market quote. Options are tracked separately and are not part of the portfolio value; their realised results count in the tax report. Not investment advice.',
 
     // P2-2 stress scenarios (stress-test-engine.js)
     stSc2008FinancialCrisisName: '2008 Financial Crisis',
@@ -7017,7 +7017,7 @@ taSparer: 'Sparerpauschbetrag',
     opStrikeReq: 'Der Ausübungspreis muss eine Zahl größer als 0 sein.',
     opExpiryReq: 'Das Verfallsdatum muss ein gültiges Datum sein (JJJJ-MM-TT).',
     opSizeReq: 'Die Kontraktgröße muss eine Zahl größer als 0 sein.',
-    opFootnote: 'Bewertet wird nur der innere Wert (kein Zeitwert, keine Griechen): eine Schätzung aus dem aktuellen Kurs des Basiswerts, kein Marktpreis. Optionen werden getrennt geführt und sind nicht Teil des Portfoliowerts oder der Steuerzahlen. Keine Anlageberatung.',
+    opFootnote: 'Bewertet wird nur der innere Wert (kein Zeitwert, keine Griechen): eine Schätzung aus dem aktuellen Kurs des Basiswerts, kein Marktpreis. Optionen werden getrennt geführt und sind nicht Teil des Portfoliowerts; ihre realisierten Ergebnisse zählen im Steuerbericht. Keine Anlageberatung.',
 
     // P2-2 stress scenarios (stress-test-engine.js)
     stSc2008FinancialCrisisName: 'Finanzkrise 2008',

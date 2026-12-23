@@ -686,7 +686,7 @@ function calcFIFO(transactions, opts) {
   opts = opts || {};
   // The pools of the tax report: a portfolio marked as a separate depot has its
   // own (opts.depots), and crypto per wallet when that setting is on.
-  const pools = window.MaerminLedger.mergePools(window.MaerminLedger.build(transactions, { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt,
+  const pools = window.MaerminLedger.mergePools(window.MaerminLedger.build(transactions.filter((tx) => tx.category !== 'options'), { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt,
     depots: opts.depots, perWallet: opts.perWallet ? ['crypto'] : undefined }));
   const out = {};
   Object.values(pools).forEach(g => {
@@ -703,6 +703,18 @@ function calcFIFO(transactions, opts) {
       oversold: g.oversold
     };
   });
+  // Options per contract from the options engine, as in the tax report.
+  const OE = window.MaerminOptions;
+  (OE ? OE.optionLots(transactions, { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt, premiumAtReceipt: opts.jurisdiction === 'de' }) : []).forEach((c) => {
+    const qty = c.open.reduce((s, l) => s + l.qty, 0), cost = c.open.reduce((s, l) => s + l.costEUR, 0);
+    out[(c.symbol + '-options').toLowerCase()] = {
+      symbol: c.symbol, category: 'options',
+      buyQueue: c.open.map(l => ({ date: l.date, price: l.costEUR / l.qty, qty: l.qty, remaining: l.qty })),
+      realized: c.disposals.map(d => ({ buyDate: d.openDate, buyPrice: d.costBasis / d.qty, qty: d.qty, sellDate: d.date, sellPrice: d.proceeds / d.qty, pnl: d.gain, longTerm: false })),
+      unrealizedQty: qty, unrealizedCost: cost, avgCostFIFO: qty > 0 ? cost / qty : 0,
+      totalRealizedPnL: c.disposals.reduce((s, d) => s + d.gain, 0), oversold: 0
+    };
+  });
   return out;
 }
 
@@ -710,7 +722,7 @@ function FIFOView({ transactions, prices, theme, formatPrice, getCurrencySymbol,
   const TR = window.MaerminTaxReport;
   const depots = TR && TR.separateDepots ? TR.separateDepots({ jurisdiction, portfolios }) : [];
   const perWallet = !!(TR && TR.cryptoPerWallet && TR.cryptoPerWallet({ jurisdiction }));
-  const fifo = useMemo(() => calcFIFO(transactions, { exchangeRate, fxAt, depots, perWallet }), [transactions, exchangeRate, fxAt, depots.join('|'), perWallet]);
+  const fifo = useMemo(() => calcFIFO(transactions, { exchangeRate, fxAt, depots, perWallet, jurisdiction }), [transactions, exchangeRate, fxAt, depots.join('|'), perWallet, jurisdiction]);
   const [activeSymbol, setActiveSymbol] = useState(null);
 
   const entries = Object.values(fifo).filter(e => e.realized.length > 0 || e.unrealizedQty > 0.0001);
