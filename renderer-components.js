@@ -11,6 +11,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 const { useState, useEffect, useMemo, useRef } = React;
 
 
+// The key that opens the command palette, as printed on this device's keyboard
+const MOD_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
+
 // ============================================================================
 // COMMAND PALETTE COMPONENT
 // ============================================================================
@@ -22,7 +25,7 @@ function CommandPalette({ isOpen, onClose, onExecute, commands, t }) {
 
   const filteredCommands = useMemo(() => {
     if (!query.trim()) {
-      return commands.slice(0, 10);
+      return commands;
     }
     const q = query.toLowerCase();
     return commands
@@ -31,7 +34,8 @@ function CommandPalette({ isOpen, onClose, onExecute, commands, t }) {
         (cmd.description && cmd.description.toLowerCase().includes(q)) ||
         (cmd.keywords && cmd.keywords.some(k => k.toLowerCase().includes(q)))
       )
-      .slice(0, 15);
+      // a match in the name comes before a match in the area it belongs to
+      .sort((a, b) => b.label.toLowerCase().includes(q) - a.label.toLowerCase().includes(q));
   }, [query, commands]);
 
   useEffect(() => {
@@ -45,6 +49,11 @@ function CommandPalette({ isOpen, onClose, onExecute, commands, t }) {
   useEffect(() => {
     setSelectedIndex(0);
   }, [query]);
+
+  useEffect(() => {
+    const el = isOpen && document.getElementById('mx-pal-' + selectedIndex);
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  }, [isOpen, selectedIndex, query]);
 
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown') {
@@ -138,7 +147,7 @@ function ShortcutsModal({ isOpen, onClose, t, theme, commands }) {
 
   const shortcuts = {};
   const add = (category, item) => { (shortcuts[category] = shortcuts[category] || []).push(item); };
-  add(t.navigation || 'Navigation', { keys: ['Ctrl', 'K'], action: t.commandPalette || 'Command Palette' });
+  add(t.navigation || 'Navigation', { keys: [MOD_KEY, 'K'], action: t.commandPalette || 'Command Palette' });
   (commands || []).forEach((c) => {
     if (c.shortcut) add(c.category, { keys: c.shortcut.split(' '), action: c.label });
   });
@@ -962,7 +971,7 @@ function PageHeader(props) {
   return h('header', { className: cx('ui-pagehead', props.className) },
     h('div', { className: 'ui-pagehead__row' },
       props.brand ? h('div', { className: 'ui-pagehead__brand' }, props.brand) : null,
-      h('h1', { className: 'ui-pagehead__title' }, props.title),
+      h('h1', { className: 'ui-pagehead__title', tabIndex: -1 }, props.title),
       props.scope ? h('div', { className: 'ui-pagehead__scope' }, props.scope) : null,
       h('div', { className: 'ui-pagehead__actions', ref: props.actionsRef }, props.actions)),
     props.tabs ? h('div', { className: 'ui-pagehead__tabs' }, props.tabs) : null);
@@ -1054,6 +1063,7 @@ if (typeof window !== 'undefined') {
   window.MonteCarloView = MonteCarloView;
   window.StressTestView = StressTestView;
   window.MaerminComponents = Components;
+  window.MaerminPaletteKey = [MOD_KEY, 'K'].join(MOD_KEY === '⌘' ? '' : ' ');
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { Components };
 

@@ -148,6 +148,61 @@ await each(VIEWS.map((v) => v.id).filter((v) => !NO_HOLDINGS.includes(v)), async
 });
 ok('privacy mode hides every amount on every page and inner tab', !problems.length, problems);
 
+// ---- 3. moving between pages -------------------------------------------------------
+{
+  const page = await open('overview', { mode: 'advanced', width: 1440 });
+  const at = () => page.evaluate(() => ({ title: document.title, h1: document.querySelector('h1').textContent, focus: document.activeElement === document.querySelector('h1') }));
+  const palette = async (text) => {
+    await page.keyboard.press('Control+k');
+    await page.locator('.command-palette-input').fill(text);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(250);
+    return at();
+  };
+  const first = await page.evaluate(async () => document.title);
+  await page.keyboard.press('Tab');
+  ok('the first Tab stop is the skip link', await page.evaluate(() => document.activeElement.classList.contains('mx-skip-link')));
+  await page.evaluate(() => document.activeElement.blur());
+  const names = await page.evaluate(() => window.MaerminNav.AREAS.flatMap((a) => a.entries.flatMap((e) => e.tabs || [e])).map((v) => window.MaerminNav.label(v, window.MaerminI18n.dict('en'))));
+  await page.keyboard.press('Control+k');
+  const missing = [];
+  for (const name of names) {
+    await page.locator('.command-palette-input').fill(name);
+    if (!(await page.locator('.command-result-label').allInnerTexts()).includes(name)) missing.push(name);
+  }
+  ok('the command palette finds every page of the navigation (' + names.length + ')', !missing.length, missing);
+  await page.keyboard.press('Escape');
+  const worth = await palette('Net Worth'), budget = await palette('Budget');
+  ok('a page opened by keyboard has its own tab title and its heading has the focus', first !== worth.title && worth.title.startsWith('Net Worth') && worth.focus && budget.title.startsWith('Budget') && budget.focus, { first, worth, budget });
+  await page.goBack(); await page.waitForTimeout(250);
+  const back = await at();
+  await page.goForward(); await page.waitForTimeout(250);
+  const forward = await at();
+  ok('back and forward move between pages inside the app', back.h1 === 'Net Worth' && forward.h1 === 'Budget' && page.url().endsWith('?demo'), { back, forward, url: page.url() });
+  await page.keyboard.press('Control+k');
+  await page.goBack(); await page.waitForTimeout(250);
+  const closed = await at();
+  ok('back with an open dialog closes the dialog and stays on the page', closed.h1 === 'Budget' && await page.locator('[role=dialog]').count() === 0, closed);
+  await page.locator('[data-testid="scope-select"]').first().focus();
+  await page.keyboard.press('n'); await page.waitForTimeout(200);
+  ok('a letter typed in a drop-down starts no shortcut', await page.locator('[role=dialog]').count() === 0);
+  ok('no page error while moving between pages', !page.errors.length, page.errors);
+  await page.done();
+}
+
+// ---- 4. sample data ----------------------------------------------------------------
+{
+  problems = [];
+  await each(['budget', 'watchlist', 'savings-plans', 'rebalancing', 'net-worth'], async (view) => {
+    const page = await open(view, { mode: 'advanced', width: 1440 });
+    const text = await page.locator('main').innerText();
+    const want = { budget: 'Green Market', watchlist: 'TSLA', 'savings-plans': 'IS3N.DE', rebalancing: '75', 'net-worth': 'Vintage watch' }[view];
+    if (!text.includes(want)) problems.push([view, 'no sample data', text.slice(0, 200)]);
+    await page.done();
+  });
+  ok('the demo shows sample data for Budget, Watchlist, Savings Plans, Rebalancing and Real Assets', !problems.length, problems);
+}
+
 await browser.close();
 server.close();
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

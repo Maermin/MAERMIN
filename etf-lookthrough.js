@@ -569,34 +569,20 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     });
   }
 
-  // ---- React Panel (browser only; folds into Health + Risk) -----------------
-
-  function Panel(props) {
-    var React = (typeof window !== 'undefined') ? window.React : null;
-    if (!React) return null;
-    var e = React.createElement;
-    var t = props.t || ((typeof window !== 'undefined' && window.MaerminI18n) ? window.MaerminI18n.dict() : {});
-    // R4.2: tokens, the shared Card / Button / table look; bars on the chart palette
-    var UIC = window.MaerminComponents;
-    var workerBase = String(props.workerUrl || '').trim().replace(/\/+$/, '');
-    var fmt = props.formatPrice || function (v) { return Number(v || 0).toFixed(2); };
-    var sym = (props.getCurrencySymbol && props.getCurrencySymbol()) || '€';
-    var mode = props.mode || 'overview'; // 'overview' (Health) | 'risk' (Risk tab)
+  // ---- React (browser only) --------------------------------------------------
+  // Loads the fund data of the held funds and analyses the portfolio with it.
+  // onResult gets the result. filesRev: a new number loads again.
+  function useLookThrough(props, filesRev) {
+    var React = window.React;
     var onResult = props.onResult;
-
+    var workerBase = String(props.workerUrl || '').trim().replace(/\/+$/, '');
     var rows = positionRows(props.portfolio, props.prices);
     var candidates = rows.filter(function (r) {
       return (r.cls === 'stocks' || r.cls === 'commodities') && isFundCandidate(r.symbol, r.name);
     }).slice(0, MAX_FUND_FETCHES);
     var candidateKey = candidates.map(function (c) { return normalizeFundSymbol(c.symbol); }).sort().join(',');
-
     var sState = React.useState({ loading: false, unsupported: false, holdings: null });
     var state = sState[0], setState = sState[1];
-    // P5-2.3: imported holdings files; rev bumps re-run the load after an import
-    var FF = (typeof window !== 'undefined') && window.MaerminFundFiles;
-    var sRev = React.useState(0), filesRev = sRev[0], setFilesRev = sRev[1];
-    var sMsg = React.useState(null), fileMsg = sMsg[0], setFileMsg = sMsg[1];
-
     React.useEffect(function () {
       if (!candidates.length) { setState({ loading: false, unsupported: false, holdings: {} }); return; }
       var cancelled = false;
@@ -611,17 +597,37 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         });
       return function () { cancelled = true; if (timer) clearTimeout(timer); if (ctrl) ctrl.abort(); };
     }, [candidateKey, workerBase, filesRev]);
-
-    var meta = (typeof window !== 'undefined') && window.MaerminEquityMeta;
-    var result = null;
-    if (state.holdings) {
-      result = analyze(rows, state.holdings, { getMeta: meta && meta.getMeta });
-    }
+    var meta = window.MaerminEquityMeta;
+    var result = state.holdings ? analyze(rows, state.holdings, { getMeta: meta && meta.getMeta }) : null;
 
     // Hand the result up (renderer feeds it into the advisor findings).
     React.useEffect(function () {
       if (onResult && result && state.holdings) onResult(result);
     }, [state.holdings, candidateKey]);
+    return { state: state, rows: rows, candidates: candidates, result: result };
+  }
+
+  // Loads for a view that has no X-Ray panel (Portfolio Intelligence); shows nothing.
+  function Loader(props) { useLookThrough(props, 0); return null; }
+
+  // The panel folds into Health + Risk
+  function Panel(props) {
+    var React = (typeof window !== 'undefined') ? window.React : null;
+    if (!React) return null;
+    var e = React.createElement;
+    var t = props.t || ((typeof window !== 'undefined' && window.MaerminI18n) ? window.MaerminI18n.dict() : {});
+    // R4.2: tokens, the shared Card / Button / table look; bars on the chart palette
+    var UIC = window.MaerminComponents;
+    var fmt = props.formatPrice || function (v) { return Number(v || 0).toFixed(2); };
+    var sym = (props.getCurrencySymbol && props.getCurrencySymbol()) || '€';
+    var mode = props.mode || 'overview'; // 'overview' (Health) | 'risk' (Risk tab)
+    // P5-2.3: imported holdings files; rev bumps re-run the load after an import
+    var FF = (typeof window !== 'undefined') && window.MaerminFundFiles;
+    var sRev = React.useState(0), filesRev = sRev[0], setFilesRev = sRev[1];
+    var sMsg = React.useState(null), fileMsg = sMsg[0], setFileMsg = sMsg[1];
+
+    var look = useLookThrough(props, filesRev);
+    var state = look.state, candidates = look.candidates, result = look.result;
 
     var pct = function (x) { return window.MaerminI18n.pct(x * 100, 1); };
 
@@ -829,7 +835,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     loadFundData: loadFundData,
     MAX_FUND_FETCHES: MAX_FUND_FETCHES,
     analyze: analyze,
-    Panel: Panel
+    Panel: Panel,
+    Loader: Loader
   };
   if (typeof window !== 'undefined') window.MaerminLookThrough = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

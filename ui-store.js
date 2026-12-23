@@ -93,6 +93,8 @@
   function popOverlay(token) { var i = _stack.indexOf(token); if (i >= 0) _stack.splice(i, 1); return _stack.length; }
   function isTopOverlay(token) { return _stack.length > 0 && _stack[_stack.length - 1] === token; }
   function topOverlay() { return _stack.length ? _stack[_stack.length - 1] : null; }
+  // Like Escape: closes the top dialog. False when no dialog is open.
+  function closeTopOverlay() { var top = topOverlay(); if (!top) return false; if (top.close) top.close(); return true; }
   function overlayDepth() { return _stack.length; }
 
   // Attributes for the dialog panel. labelId = id of the visible title; a
@@ -126,7 +128,7 @@
     if (opener.current === undefined) opener.current = document.activeElement || null;
 
     React.useEffect(function () {
-      var node = ref.current, token = { node: node };
+      var node = ref.current, token = { node: node, close: function () { if (live.current.dismissable !== false && live.current.onClose) live.current.onClose(); } };
       pushOverlay(token);
 
       // Focus in: the first field, else the panel. A child that already took
@@ -334,7 +336,7 @@
     // modal dialogs
     Overlay: Overlay, dialogProps: dialogProps, trapTarget: trapTarget,
     confirm: confirm, answerConfirm: answerConfirm, confirmState: confirmState, ConfirmHost: ConfirmHost,
-    pushOverlay: pushOverlay, popOverlay: popOverlay, isTopOverlay: isTopOverlay, topOverlay: topOverlay, overlayDepth: overlayDepth
+    pushOverlay: pushOverlay, popOverlay: popOverlay, isTopOverlay: isTopOverlay, topOverlay: topOverlay, closeTopOverlay: closeTopOverlay, overlayDepth: overlayDepth
   };
   if (typeof window !== 'undefined') window.MaerminUI = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

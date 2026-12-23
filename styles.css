@@ -263,7 +263,7 @@ button, a, input, select, textarea { outline: none; }
   transform: translateY(-200%);
 }
 .mx-skip-link:focus { transform: none; }
-#main:focus, #main:focus-visible { outline: none; box-shadow: none !important; }
+#main:focus, #main:focus-visible, .ui-pagehead__title:focus, .ui-pagehead__title:focus-visible { outline: none; box-shadow: none !important; }
 
 input:focus, select:focus, textarea:focus {
   border-color: var(--accent) !important;
@@ -1474,6 +1474,17 @@ html[data-theme="contrast"] .ui-seg__opt[aria-checked="true"] { box-shadow: inse
 
 /* Table */
 .ui-table-wrap { width: 100%; overflow-x: auto; }
+/* A wide table on a narrow screen: the edge with more columns behind it fades.
+   Driven by the scroll position, so a table that fits has no fade. */
+@property --fade-start { syntax: '<length>'; initial-value: 0px; inherits: false; }
+@property --fade-end { syntax: '<length>'; initial-value: 0px; inherits: false; }
+@keyframes edgeFade { 0% { --fade-start: 0px; --fade-end: 32px; } 12%, 88% { --fade-start: 32px; --fade-end: 32px; } 100% { --fade-start: 32px; --fade-end: 0px; } }
+@supports (animation-timeline: scroll(self inline)) {
+  .ui-table-wrap, .ui-heat__scroll, .ui-it__scroll, .ui-df-scroll {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation: edgeFade linear both; animation-timeline: scroll(self inline);
+  }
+}
 .ui-table { width: 100%; border-collapse: collapse; font-size: var(--type-body-lg); }
 .ui-table th {
   position: sticky; top: 0; z-index: 1; background: var(--surface-2); color: var(--text-dim);
@@ -1675,7 +1686,7 @@ html[data-theme="contrast"] .ui-rail__item.is-active, html[data-theme="contrast"
 html[data-mode="light"] .command-palette-overlay { background: color-mix(in srgb, var(--text) 28%, transparent); }
 .command-palette { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); }
 .command-palette::before { display: none; }
-.command-palette-input { height: 56px; padding: 0 var(--space-5); font-size: var(--type-body-lg); }
+.command-palette-input { flex-shrink: 0; height: 56px; padding: 0 var(--space-5); font-size: var(--type-body-lg); }
 .command-palette-input:focus-visible { outline: none; }
 .command-palette:focus-within { box-shadow: var(--shadow-2), 0 0 0 2px var(--focus); }
 .command-palette-empty { padding: var(--space-4) var(--space-5); color: var(--text-dim); font-size: var(--type-body); }

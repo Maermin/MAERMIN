@@ -265,7 +265,7 @@ function PlanModal({ theme, title, onClose, children }) {
   return React.createElement(window.MaerminComponents.Modal, { open: true, onClose, title, titleId: 'dlg-plan', 'data-testid': 'plan-dialog' }, children);
 }
 
-function SavingsPlanView({ transactions, theme, formatPrice, getCurrencySymbol, t, startValue, dividendYield, portfolios = [{ id: 'default', name: 'Main Portfolio' }], activePortfolioId = 'default' }) {
+function SavingsPlanView({ transactions, theme, formatPrice, getCurrencySymbol, t, startValue, dividendYield, privacyMode, portfolios = [{ id: 'default', name: 'Main Portfolio' }], activePortfolioId = 'default' }) {
   const [plans, setPlans] = useState(() => {
     try { return JSON.parse(localStorage.getItem('maermin_savings_plans') || '[]'); } catch { return []; }
   });
@@ -431,7 +431,7 @@ function SavingsPlanView({ transactions, theme, formatPrice, getCurrencySymbol, 
                 React.createElement(UIC.Badge, null, FREQ_LABELS[plan.frequency]),
                 // Status: active / completed (end date passed) / paused.
                 React.createElement(UIC.Badge, { tone: statusTone(plan.status) }, ({ active: __('spStatusActive', 'active'), completed: __('spStatusCompleted', 'completed'), paused: __('spStatusPaused', 'paused') })[plan.status] || plan.status),
-                React.createElement('span', { className: 'ui-muted' }, __('spPerExecution', '{amount}/execution', { amount: window.MaerminI18n.money(plan.amount, plan.amountCurrency === 'USD' ? 'USD' : 'EUR', 0) })),
+                React.createElement('span', { className: 'ui-muted' }, __('spPerExecution', '{amount}/execution', { amount: privacyMode ? '••••••' : window.MaerminI18n.money(plan.amount, plan.amountCurrency === 'USD' ? 'USD' : 'EUR', 0) })),
                 plan.autoCount > 0 && React.createElement('span', { className: 'ui-muted' }, __('spAutoBooked', '{n} auto-booked', { n: plan.autoCount }))),
               React.createElement('p', { className: 'ui-note' },
                 __('spStarted', 'Started {date}', { date: window.MaerminI18n.date(plan.startDate, 'medium') }) +

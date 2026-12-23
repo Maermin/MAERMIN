@@ -1344,6 +1344,8 @@ function DividendCalendarView({ portfolio, prices, metaVersion, theme, t, addToa
 
   // Totals in EUR: derived payouts carry their own currency (USD for a US payer).
   const eurOf = (e) => window.MaerminUtils ? window.MaerminUtils.toEUR(e.amount || 0, e.currency || 'EUR', exchangeRate) : (e.amount || 0);
+  const inEUR = (e) => window.MaerminI18n.money(eurOf(e), 'EUR');
+  const both = (e) => inEUR(e) + (e.currency && e.currency !== 'EUR' ? ' (' + window.MaerminI18n.money(e.amount, e.currency) + ')' : '');
   const totalThisMonth = monthEvents.reduce((s, e) => s + eurOf(e), 0);
   const totalYear = events.filter(e => new Date(e.date).getFullYear() === year).reduce((s, e) => s + eurOf(e), 0);
 
@@ -1398,8 +1400,8 @@ function DividendCalendarView({ portfolio, prices, metaVersion, theme, t, addToa
               evs.map(e =>
                 h('div', Object.assign({
                   key: e.id, className: 'ui-dcal__ev', 'data-kind': evKind(e),
-                  title: `${e.symbol}: ${window.MaerminI18n.money(e.amount, e.currency || 'EUR')}${e.notes ? ' · ' + e.notes : ''}${e.derived ? ' · ' + __('dcProjected', 'projected') : ''}`,
-                  'aria-label': e.derived ? __('dcProjectedAria', 'Projected dividend {sym} {amount}', { sym: e.symbol, amount: window.MaerminI18n.money(e.amount, e.currency || 'EUR') }) : __('dcDeleteAria', 'Delete dividend {sym} {amount}', { sym: e.symbol, amount: window.MaerminI18n.money(e.amount, e.currency || 'EUR') })
+                  title: `${e.symbol}: ${amt(both(e))}${e.notes ? ' · ' + e.notes : ''}${e.derived ? ' · ' + __('dcProjected', 'projected') : ''}`,
+                  'aria-label': e.derived ? __('dcProjectedAria', 'Projected dividend {sym} {amount}', { sym: e.symbol, amount: amt(both(e)) }) : __('dcDeleteAria', 'Delete dividend {sym} {amount}', { sym: e.symbol, amount: window.MaerminI18n.money(e.amount, e.currency || 'EUR') })
                 }, e.derived ? {} : window.MaerminUtils.clickable(() => {
                   // In-app confirmation (the native dialog only if MaerminUI is missing).
                   const ask = (window.MaerminUI && window.MaerminUI.confirm)
@@ -1407,7 +1409,7 @@ function DividendCalendarView({ portfolio, prices, metaVersion, theme, t, addToa
                     : Promise.resolve(window.confirm(__('dcDeleteTitle', 'Delete this dividend?')));
                   ask.then(yes => { if (yes) setEvents(prev => prev.filter(ev => ev.id !== e.id)); });
                 })),
-                `${e.symbol} ${amt('+' + window.MaerminI18n.money(e.amount, e.currency || 'EUR'))}`)
+                `${e.symbol} ${amt('+' + inEUR(e))}`)
               )
             );
           })
@@ -1442,8 +1444,8 @@ function DividendCalendarView({ portfolio, prices, metaVersion, theme, t, addToa
                     h('b', null, e.symbol),
                     nameOf(e.symbol) ? h('span', null, nameOf(e.symbol)) : null),
                   h('div', { className: 'ui-rows__side' },
-                    h('b', { className: ['num', 'tone-income'].join(' ') }, amt('+' + window.MaerminI18n.money(e.amount, e.currency || 'EUR'))),
-                    h('span', { className: 'num' }, window.MaerminI18n.date(e.date) + (e.derived ? ' · ' + __('dcProjected', 'projected') : '')))))))),
+                    h('b', { className: ['num', 'tone-income'].join(' ') }, amt('+' + inEUR(e))),
+                    h('span', { className: 'num' }, (e.currency && e.currency !== 'EUR' ? amt(window.MaerminI18n.money(e.amount, e.currency)) + ' · ' : '') + window.MaerminI18n.date(e.date) + (e.derived ? ' · ' + __('dcProjected', 'projected') : '')))))))),
           hidden > 0 || allUpcoming ? h(UIC.Button, { variant: 'quiet', size: 'sm', 'data-testid': 'dc-up-more', 'aria-expanded': allUpcoming, onClick: () => setAllUpcoming(!allUpcoming) },
             allUpcoming ? __('dcShowFewer', 'Show the next three months only') : __('dcShowMore', '{n} more {n:payment|payments} in the following months', { n: hidden })) : null);
       })()

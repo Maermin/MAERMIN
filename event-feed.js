@@ -268,7 +268,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }, [key, base]);
 
     var inp = props.input || {};
-    var money = function (v, cur) { return I ? I.money(v, cur || 'EUR') : fmt2(v); };
+    var money = props.money || function (v, cur) { return I ? I.money(v, cur || 'EUR') : fmt2(v); };
     var numF = function (v, d) { return I ? I.num(v, d) : Number(v).toFixed(d); };
     function events(amounts, kinds) {
       return build({ today: window.MaerminUtils.todayISO(), held: held, watched: withWatched ? watched : [],
