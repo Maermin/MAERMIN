@@ -141,7 +141,7 @@
           return e('tr', { key: y.y, 'data-y': y.y },
             e('th', { scope: 'row', 'data-total': y.total, className: 'ui-it__year' },
               e('b', null, String(y.y)),
-              e('span', { className: 'num' }, I.num(y.total, 0) + ' ' + cur)),
+              e('span', { className: 'num' }, (props.privacy ? fmt(y.total) : I.num(y.total, 0)) + ' ' + cur)),
             y.cells.map(cell));
         }))));
     var selCell = null;

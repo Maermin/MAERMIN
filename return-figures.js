@@ -54,7 +54,7 @@
     var today = opts.today || (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
     var value = num(opts.securitiesValueEUR);
     var eur = function (amount, tx) {
-      if (F && F.txToEUR) return F.txToEUR(num(amount), tx.currency, tx.date, rate, fxAt).value;
+      if (F && F.txAmountToEUR) return F.txAmountToEUR(num(amount), tx, rate, fxAt).value;
       var r = tx.currency === 'USD' ? ((fxAt && fxAt(tx.date)) || rate || 1) : 1;
       return num(amount) * r;
     };

@@ -547,7 +547,7 @@ function DividendForecastView({ transactions, portfolio, prices, metaVersion, th
     const toEUR = (tx) => {
       // P5-2.5: gross or net of withholding tax, like the switch says
       const amt = DH ? DH.amountOf(tx, basis) : (parseFloat(tx.quantity) || 0) * (parseFloat(tx.price) || 0);
-      if (FX && FX.txToEUR) return FX.txToEUR(amt, tx.currency || 'EUR', tx.date, exchangeRate, fxAt).value;
+      if (FX && FX.txAmountToEUR) return FX.txAmountToEUR(amt, tx, exchangeRate, fxAt).value;
       return U ? U.toEUR(amt, tx.currency || 'EUR', exchangeRate) : amt;
     };
     const DF = window.MaerminDividendForecast;
@@ -633,6 +633,7 @@ function DividendForecastView({ transactions, portfolio, prices, metaVersion, th
     // Monthly bars (up to 24 months); each month is a button that lists its payments below
     h(UIC.ChartFrame, { className: 'ui-df-chart', title: forecastYears <= 2 ? __('dfMonthly', 'Monthly Breakdown') : __('dfMonthly24', 'Monthly Breakdown (first 24 months)'),
       subtitle: __('dfMonthHint', 'Select a month for its payments.'),
+      source: isEstimated ? null : __('dfMonthsNote', 'Months follow the payments you recorded in the last twelve months. The calendar uses the payers\' usual dates, so single months can differ.'),
       table: { rows: shownMonths.map((m, i) => ({ id: i, m })), columns: [
         { key: 'month', label: __('dfMonthCol', 'Month'), render: (r) => monthName(r.m) },
         { key: 'amount', label: __('amount', 'Amount'), align: 'right', render: (r) => money(r.m.amount) }] } },
@@ -683,9 +684,12 @@ function DividendForecastView({ transactions, portfolio, prices, metaVersion, th
 // same lots the tax report uses. Shape kept for the view below.
 function calcFIFO(transactions, opts) {
   opts = opts || {};
-  const L = window.MaerminLedger.build(transactions, { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt });
+  // The pools of the tax report: a portfolio marked as a separate depot has its
+  // own (opts.depots), and crypto per wallet when that setting is on.
+  const pools = window.MaerminLedger.mergePools(window.MaerminLedger.build(transactions, { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt,
+    depots: opts.depots, perWallet: opts.perWallet ? ['crypto'] : undefined }));
   const out = {};
-  L.list.forEach(g => {
+  Object.values(pools).forEach(g => {
     const key = ((g.symbol || '') + '-' + (g.category || 'crypto')).toLowerCase();
     out[key] = {
       symbol: g.symbol, category: g.category,
@@ -702,8 +706,11 @@ function calcFIFO(transactions, opts) {
   return out;
 }
 
-function FIFOView({ transactions, prices, theme, formatPrice, getCurrencySymbol, exchangeRate, fxAt }) {
-  const fifo = useMemo(() => calcFIFO(transactions, { exchangeRate, fxAt }), [transactions, exchangeRate, fxAt]);
+function FIFOView({ transactions, prices, theme, formatPrice, getCurrencySymbol, exchangeRate, fxAt, portfolios, jurisdiction }) {
+  const TR = window.MaerminTaxReport;
+  const depots = TR && TR.separateDepots ? TR.separateDepots({ jurisdiction, portfolios }) : [];
+  const perWallet = !!(TR && TR.cryptoPerWallet && TR.cryptoPerWallet({ jurisdiction }));
+  const fifo = useMemo(() => calcFIFO(transactions, { exchangeRate, fxAt, depots, perWallet }), [transactions, exchangeRate, fxAt, depots.join('|'), perWallet]);
   const [activeSymbol, setActiveSymbol] = useState(null);
 
   const entries = Object.values(fifo).filter(e => e.realized.length > 0 || e.unrealizedQty > 0.0001);

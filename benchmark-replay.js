@@ -123,7 +123,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
   // ---- "Same money in an index" card --------------------------------------------
   // props: { transactions, series, clearings, live, splits, exchangeRate, fxAt,
-  //          workerUrl, funds: [{ key, symbol }], today, theme, formatPrice }
+  //          workerUrl, funds: [{ key, symbol }], today, theme, formatPrice, privacy }
   var _cache = {};
   function Panel(props) {
     var React = (typeof window !== 'undefined') ? window.React : null;
@@ -132,7 +132,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var e = React.createElement;
     var theme = props.theme || {};
     var I18N = window.MaerminI18n;
-    var money = function (v) { return I18N && I18N.money ? I18N.money(v) : (Math.round(v * 100) / 100).toFixed(2) + ' €'; };
+    var money = function (v) { if (props.privacy) return '••••••'; return I18N && I18N.money ? I18N.money(v) : (Math.round(v * 100) / 100).toFixed(2) + ' €'; };
     var pct = function (x) { return x == null ? '—' : I18N.pct(x * 100, 1); };
     var workerBase = String(props.workerUrl || '').trim().replace(/\/+$/, '');
     var today = props.today || (window.MaerminUtils && window.MaerminUtils.todayISO ? window.MaerminUtils.todayISO() : (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO());
@@ -188,7 +188,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }, [fund, data, props.series, props.fxAt, props.exchangeRate]);
     var res = att && closes.length ? replay(att, closes) : null;
     var verdict = res && res.available && window.MaerminVerdicts && window.MaerminVerdicts.replay
-      ? window.MaerminVerdicts.replay(res.ownXirr, res.benchXirr, res.diff, label) : null;
+      ? window.MaerminVerdicts.replay(res.ownXirr, res.benchXirr, res.diff, label, props.privacy) : null;
 
     // R4.1: shared Segmented, Stat tiles and the verdict line
     var UIC = window.MaerminComponents;

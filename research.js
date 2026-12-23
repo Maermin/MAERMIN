@@ -40,7 +40,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var mine = (transactions || []).filter(function (t) { return t && String(t.symbol || '').toUpperCase() === sym; });
     var trades = mine.filter(function (t) { return t.type === 'buy' || t.type === 'sell'; });
     if (!trades.length || !L) return null;
-    var built = L.build(trades, { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt });
+    var built = L.build(trades, { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt, perPortfolio: true }); // like the positions list
     var qty = 0, cost = 0, realized = 0, since = null;
     built.list.forEach(function (g) {
       qty += g.openQty; cost += g.openCostEUR; realized += g.realizedGain;
@@ -49,7 +49,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var first = trades.map(function (t) { return ymd(t.date); }).sort()[0];
     var dividends = mine.filter(function (t) { return t.type === 'dividend'; }).reduce(function (a, t) {
       var gross = num(t.quantity) * num(t.price) || num(t.amount);
-      return a + (F && F.txToEUR ? F.txToEUR(gross, t.currency, ymd(t.date), opts.exchangeRate, opts.fxAt).value : gross);
+      return a + (F && F.txAmountToEUR ? F.txAmountToEUR(gross, t, opts.exchangeRate, opts.fxAt).value : gross);
     }, 0);
     var value = isNum(opts.priceEUR) ? qty * opts.priceEUR : null;
     return { quantity: qty, costEUR: cost, avgCostEUR: qty > 0 ? cost / qty : null, valueEUR: value, gainEUR: value != null ? value - cost : null,

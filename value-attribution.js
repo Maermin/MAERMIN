@@ -86,7 +86,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var rate = num(opts.exchangeRate), fxAt = typeof opts.fxAt === 'function' ? opts.fxAt : null;
     var live = opts.live || {}, clearings = opts.clearings || {};
     var toEUR = function (amount, tx) {
-      if (F && F.txToEUR) return F.txToEUR(num(amount), tx.currency, tx.date, rate, fxAt).value;
+      if (F && F.txAmountToEUR) return F.txAmountToEUR(num(amount), tx, rate, fxAt).value;
       return tx.currency === 'USD' ? num(amount) * ((fxAt && fxAt(ymd(tx.date))) || rate || 1) : num(amount);
     };
     var rateAt = typeof opts.rateAt === 'function' ? opts.rateAt : function (cur, d) {
@@ -244,7 +244,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (L && L.build) {
       try {
         var noFees = rows.filter(function (tx) { return covered[keyOf(tx)]; }).map(function (tx) { return Object.assign({}, tx, { fees: 0 }); });
-        L.build(noFees, { exchangeRate: rate, fxAt: fxAt }).list.forEach(function (g) {
+        L.build(noFees, { exchangeRate: rate, fxAt: fxAt, perPortfolio: true }).list.forEach(function (g) {
           g.disposals.forEach(function (x) { if (inPeriod(x.disposalDate) && x.disposalDate <= end) parts.realized += x.gain; });
         });
       } catch (e) { parts.realized = 0; }
@@ -307,13 +307,13 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
   // ---- "Profit by source" card ------------------------------------------------
   // props: { transactions, series, clearings, live, splits, exchangeRate, fxAt,
-  //          today, theme, formatPrice }
+  //          today, theme, formatPrice, privacy }
   function Panel(props) {
     var React = (typeof window !== 'undefined') ? window.React : null;
     if (!React) return null;
     var e = React.createElement;
     var I18N = window.MaerminI18n;
-    var money = function (v) { return I18N && I18N.money ? I18N.money(v) : (props.formatPrice ? props.formatPrice(v) : (Math.round(v * 100) / 100).toFixed(2) + ' €'); };
+    var money = function (v) { if (props.privacy) return '••••••'; return I18N && I18N.money ? I18N.money(v) : (props.formatPrice ? props.formatPrice(v) : (Math.round(v * 100) / 100).toFixed(2) + ' €'); };
     var sP = React.useState('YTD'), period = sP[0], setPeriod = sP[1];
     var today = props.today || (window.MaerminUtils && window.MaerminUtils.todayISO ? window.MaerminUtils.todayISO() : (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO());
     var res = React.useMemo(function () {

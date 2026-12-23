@@ -19,7 +19,7 @@
 //   applied on their own: whether a trade was entered in pre- or post-split
 //   units is the user's call (the app proposes detected splits for recording).
 //   Path = { twr, annualized, start, end, days,
-//            points:  [{ d, v, flow, r, idx, carried }],
+//            points:  [{ d, v, s, flow, r, idx, carried }],   v incl. clearing cash, s securities only
 //            covered: [{ key, symbol, category }],
 //            missing: [{ key, symbol, category }],   holdings without a series (left out)
 //            carried: [{ key, symbol, until }] }     valued at trade price until the first close
@@ -67,7 +67,7 @@
   }
   function toEUR(amount, tx, opts) {
     var F = fx();
-    if (F && F.txToEUR) return F.txToEUR(amount, tx.currency, tx.date, num(opts.exchangeRate), opts.fxAt, opts.usdRates).value;
+    if (F && F.txAmountToEUR) return F.txAmountToEUR(amount, tx, num(opts.exchangeRate), opts.fxAt, opts.usdRates).value;
     return (tx.currency === 'USD' && opts.exchangeRate > 0) ? num(amount) * opts.exchangeRate : num(amount);
   }
 
@@ -207,6 +207,7 @@
         if (!(price[k] > 0)) { carried = true; carriedUntil[k] = d; }
       });
       var flow = inflow - outflow;
+      var securities = value;
       if (clr) {
         var cd = cashDay[d] || { ext: 0, internal: 0, out: 0 };
         cashBal += cd.ext + cd.internal;
@@ -217,7 +218,7 @@
         value = total;
       }
       growth *= (1 + r);
-      out.points.push({ d: d, v: value, flow: flow, r: r, idx: growth, carried: carried });
+      out.points.push({ d: d, v: value, s: securities, flow: flow, r: r, idx: growth, carried: carried });
       // link A of the next day compares securities with securities
       prev = clr ? total - cashBal : value;
     });

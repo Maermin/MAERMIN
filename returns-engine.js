@@ -200,7 +200,7 @@
     var F = (typeof window !== 'undefined' && window.MaerminFxHistory) ? window.MaerminFxHistory
       : (function () { try { return require('./fx-history.js'); } catch (e) { return null; } })();
     function eur(amount, tx) {
-      if (F && F.txToEUR) return F.txToEUR(amount, tx.currency, tx.date, rate, fxAt).value;
+      if (F && F.txAmountToEUR) return F.txAmountToEUR(amount, tx, rate, fxAt).value;
       if (tx.currency !== 'USD') return amount;
       var r = (fxAt && fxAt(tx.date)) || rate;
       return r > 0 ? amount * r : amount;

@@ -1171,6 +1171,10 @@ function InvestmentTracker() {
   const [taxJurisdiction, setTaxJurisdiction] = useState(() => {
     return localStorage.getItem('taxJurisdiction') || 'de';
   });
+  // Portfolios with their own FIFO pool (German tax law): the tax report's rule,
+  // shared by the harvesting list and the advisor.
+  const taxDepots = (window.MaerminTaxReport && window.MaerminTaxReport.separateDepots)
+    ? window.MaerminTaxReport.separateDepots({ jurisdiction: taxJurisdiction, portfolios: (portfolioHook && portfolioHook.portfolios) || undefined }) : undefined;
   // Tax report: selected year + taxpayer details (persisted), used by the
   // filing-grade report builder (MaerminTaxReport).
   const [taxYear, setTaxYear] = useState(() => new Date().getFullYear());
@@ -3319,7 +3323,7 @@ function InvestmentTracker() {
         if (hasWorker && !(NLd && NLd.has(qsym))) {
           try {
             const url  = `${workerBase}?action=fundamentals&symbol=${encodeURIComponent(qsym)}`;
-            const res  = await fetch(url, { signal: AbortSignal.timeout(8000) });
+            const res  = await window.MaerminUtils.sharedFetch(url, { timeoutMs: 8000 });
             if (res.ok) {
               const data = await res.json();
               if (!data.error && data.dividendRate > 0) {
@@ -3351,7 +3355,8 @@ function InvestmentTracker() {
           anchor = new Date(exDate);
           if (isNaN(anchor.getTime())) { anchor = new Date(window.MaerminUtils.todayISO() + 'T00:00:00Z'); anchor.setUTCMonth(anchor.getUTCMonth() + 1); }
           else {
-            while (anchor.getTime() < Date.now()) anchor.setUTCMonth(anchor.getUTCMonth() + monthsPerPay);
+            const ex0 = new Date(anchor);
+            for (let k = 1; anchor.getTime() < Date.now(); k++) anchor = window.DividendDataService.addMonthsUTC(ex0, k * monthsPerPay);
             anchor.setUTCDate(anchor.getUTCDate() + 14); // ex → pay
           }
         } else {
@@ -3360,7 +3365,7 @@ function InvestmentTracker() {
 
         // One event per individual payment across the next 12 months.
         const horizon = new Date(); horizon.setUTCFullYear(horizon.getUTCFullYear() + 1);
-        for (let pd = new Date(anchor); pd <= horizon; pd.setUTCMonth(pd.getUTCMonth() + monthsPerPay)) {
+        for (let k = 0, pd = new Date(anchor); pd <= horizon; pd = window.DividendDataService.addMonthsUTC(anchor, ++k * monthsPerPay)) {
           const dateStr = pd.toISOString().split('T')[0];
           generated.push({
             id: `auto-${sym}-${dateStr}`,
@@ -3403,7 +3408,7 @@ function InvestmentTracker() {
     const UIC = window.MaerminComponents;
     const M = window.MaerminMetrics, DH = window.MaerminDividendHistory, FXH = window.MaerminFxHistory;
     const expDiv = M ? M.computeExpectedAnnualDividends(portfolio, prices, { exchangeRate }) : null;
-    const toEURtx = (amt, tx) => (FXH && FXH.txToEUR) ? FXH.txToEUR(amt, tx.currency || 'EUR', tx.date, exchangeRate, fxAt).value
+    const toEURtx = (amt, tx) => (FXH && FXH.txAmountToEUR) ? FXH.txAmountToEUR(amt, tx, exchangeRate, fxAt).value
       : (window.MaerminUtils ? window.MaerminUtils.toEUR(amt, tx.currency || 'EUR', exchangeRate) : amt);
     const divMx = DH ? DH.matrix(transactions, { toEUR: toEURtx, basis: grossNet }) : null;
     const yNow = new Date().getFullYear();
@@ -3477,7 +3482,7 @@ function InvestmentTracker() {
       // Rate per lot and jurisdiction (FINDINGS L-2), not one flat German rate.
       const TSm = window.MaerminTaxSettings;
       const h = M ? M.computeTaxLossHarvest(portfolio, prices, transactions, {
-        jurisdiction: taxJurisdiction, exchangeRate, fxAt, settings: TSm && TSm.load ? TSm.load() : undefined
+        jurisdiction: taxJurisdiction, exchangeRate, fxAt, settings: TSm && TSm.load ? TSm.load() : undefined, depots: taxDepots
       }) : { available: false, rows: [] };
       const sym = getCurrencySymbol();
       // R4.6: the view layout, answer tiles, holdings on the shared rows; a loss carries its sign and ▼
@@ -3552,7 +3557,7 @@ function InvestmentTracker() {
       window.MaerminTrust && React.createElement(window.MaerminTrust.Disclaimer, { theme, kind: 'tax', className: 'ui-tax__note' }),
       React.createElement('div', { className: 'ui-tax__body' },
         tab === 'fifo' && window.MaerminFeatures4 ?
-          React.createElement(window.MaerminFeatures4.FIFOView, { transactions, prices, exchangeRate, fxAt, theme, formatPrice, getCurrencySymbol }) : null,
+          React.createElement(window.MaerminFeatures4.FIFOView, { transactions, prices, exchangeRate, fxAt, theme, formatPrice, getCurrencySymbol, jurisdiction: taxJurisdiction, portfolios: (portfolioHook && portfolioHook.portfolios) || undefined }) : null,
         tab === 'report' ? renderTaxView() : null,
         tab === 'realized' && window.MaerminFeatures7 ?
           React.createElement(window.MaerminFeatures7.RealizedUnrealizedView, { transactions, portfolio, prices, theme, formatPrice, getCurrencySymbol, exchangeRate, fxAt }) : null,
@@ -3784,7 +3789,7 @@ function InvestmentTracker() {
             }),
             // P5-2.7: money bought per month and the saving streaks
             window.MaerminInvestTimeline && React.createElement(window.MaerminInvestTimeline.Panel, {
-              transactions: activeTransactions, exchangeRate, fxAt, theme: currentTheme, formatPrice, getCurrencySymbol
+              transactions: activeTransactions, exchangeRate, fxAt, theme: currentTheme, formatPrice, getCurrencySymbol, privacy: privacyMode
             })
           ) : renderAnalyticsPlaceholder(t.navCashflow || 'Cash Flow');
 
@@ -3848,12 +3853,12 @@ function InvestmentTracker() {
             // P5-2.1: profit by source over the same daily closes as the value path
             window.MaerminValueAttribution && React.createElement(window.MaerminValueAttribution.Panel, {
               transactions: activeTransactions, series: closeSeriesEUR, live: pathInputs.live, splits: pathInputs.splits,
-              clearings: returnsClearings, exchangeRate, fxAt, theme: currentTheme, formatPrice
+              clearings: returnsClearings, exchangeRate, fxAt, theme: currentTheme, formatPrice, privacy: privacyMode
             }),
             // P5-2.2: the same money in and out replayed into an index or a held fund
             window.MaerminBenchmarkReplay && React.createElement(window.MaerminBenchmarkReplay.Panel, {
               transactions: activeTransactions, series: closeSeriesEUR, live: pathInputs.live, splits: pathInputs.splits,
-              clearings: returnsClearings, exchangeRate, fxAt, workerUrl: viewWorkerUrl, funds: heldFunds, theme: currentTheme
+              clearings: returnsClearings, exchangeRate, fxAt, workerUrl: viewWorkerUrl, funds: heldFunds, theme: currentTheme, privacy: privacyMode
             }),
             React.createElement(window.MaerminAnalyticsViews.BenchmarkPanel, {
               portfolio, priceHistory, valueSeries: dailyAnalytics.index, workerUrl: viewWorkerUrl, theme: currentTheme, t, formatPrice
@@ -4023,14 +4028,14 @@ function InvestmentTracker() {
               // Amounts in the findings follow Privacy Mode and the display currency.
               formatMoney: (v) => `${formatPrice(v)} ${getCurrencySymbol()}`,
               extras: (() => {
-                const extras = {};
+                const extras = { exchangeRate, depots: taxDepots };
                 if (lookThroughResult) extras.lookThrough = lookThroughResult;
                 const RM = window.MaerminRiskMonitor;
                 if (RM) {
                   try { extras.riskMonitor = RM.evaluate(RM.gatherInputs(portfolio, prices, priceHistory, lookThroughResult), RM.loadSettings()); }
                   catch (e) { /* monitor unavailable — advisor degrades */ }
                 }
-                return Object.keys(extras).length ? extras : undefined;
+                return extras;
               })()
             })
           )

@@ -75,7 +75,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var L = ledgerMod();
     if (!L || !txs.length) return [];
     var lots = [];
-    L.build(txs, { exchangeRate: 1 }).list.forEach(function (g) {
+    var TR = typeof window !== 'undefined' && window.MaerminTaxReport;
+    L.build(txs, { exchangeRate: 1, depots: TR && TR.separateDepots ? TR.separateDepots({ jurisdiction: 'de' }) : undefined }).list.forEach(function (g) {
       g.openLots.forEach(function (l) { lots.push({ qty: l.qty, date: l.date }); });
     });
     return lots.sort(function (x, y) { return String(x.date) < String(y.date) ? -1 : (String(x.date) > String(y.date) ? 1 : 0); });
@@ -111,7 +112,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (y !== year) return;
       var gross = (num(tx.quantity) || 0) * (num(tx.price) || 0) || (num(tx.amount) || 0);
       var FXH = (typeof window !== 'undefined' && window.MaerminFxHistory) || null;
-      if (FXH && FXH.txToEUR) gross = FXH.txToEUR(gross, tx.currency, tx.date, exchangeRate, null).value;
+      if (FXH && FXH.txAmountToEUR) gross = FXH.txAmountToEUR(gross, tx, exchangeRate, null).value;
       else if (tx.currency === 'USD' && exchangeRate > 0) gross *= exchangeRate;
       distributions += gross;
     });

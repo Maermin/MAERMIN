@@ -355,12 +355,18 @@ function NetWorthView({ portfolioStats, portfolio, prices, theme, formatPrice, g
 // ─────────────────────────────────────────────────────────────────────────────
 function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, formatPrice, getCurrencySymbol, valuePath, exchangeRate, fxAt }) {
   // Build cumulative invested timeline from transactions
+  // Both lines measure the same holdings: one without daily closes has no value
+  // line, so its purchases stay out of "Net invested" too (and it is named below).
+  const pathShown = !!(valuePath && Array.isArray(valuePath.points) && valuePath.points.length > 1);
+  const left = pathShown ? (valuePath.missing || []) : [];
   const investedSeries = useMemo(() => {
+    const out = new Set(left.map(m => m.key));
+    const keyOf = (tx) => (tx.category || 'crypto') + '|' + String(tx.symbol || tx.name || '').trim().toUpperCase();
     const FX = window.MaerminFxHistory, U = window.MaerminUtils;
     const eur = (amt, tx) => (FX && FX.txAmountToEUR) ? FX.txAmountToEUR(amt, tx, exchangeRate, fxAt).value
       : (U ? U.toEUR(amt, tx.currency || 'EUR', exchangeRate) : amt);
     const sorted = [...transactions]
-      .filter(tx => (tx.type === 'buy' || tx.type === 'sell') && tx.category !== 'options')
+      .filter(tx => (tx.type === 'buy' || tx.type === 'sell') && tx.category !== 'options' && !out.has(keyOf(tx)))
       .sort((a, b) => new Date(a.date) - new Date(b.date));
 
     let cumulative = 0;
@@ -371,12 +377,13 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
       points.push({ date: tx.date, value: Math.max(0, cumulative) });
     });
     return points;
-  }, [transactions, exchangeRate, fxAt]);
+  }, [transactions, exchangeRate, fxAt, valuePath]);
 
   // Build portfolio value timeline: the daily value path when there is one
   const valueSeries = useMemo(() => {
-    if (valuePath && Array.isArray(valuePath.points) && valuePath.points.length > 1) {
-      return valuePath.points.filter(p => p.v > 0).map(p => ({ date: p.d, value: p.v }));
+    if (pathShown) {
+      // securities only: clearing cash is not part of "Net invested" either
+      return valuePath.points.map(p => ({ date: p.d, value: p.s != null ? p.s : p.v })).filter(p => p.value > 0);
     }
     // Only datable points (ISO/epoch); sort chronologically, not as strings.
     const tsOf = (v) => (window.MaerminUtils && window.MaerminUtils.parseTimestamp) ? window.MaerminUtils.parseTimestamp(v) : new Date(v).getTime();
@@ -454,6 +461,7 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
 
   return React.createElement(UIC.ChartFrame, {
     'data-testid': 'cashflow-chart', className: 'ui-cf',
+    source: left.length ? __('cfMissing', 'Not in this chart, because there are no daily prices: {list}.', { list: left.map(m => m.symbol).join(', ') }) : null,
     title: __('cfTitle', 'Cash Flow — Invested vs. Portfolio Value'),
     action: React.createElement(UIC.ToneChip, { value: pnl, text: `${isUp ? '+' : '−'}${formatPrice(Math.abs(pnl))} (${I.pct(pnlPct, 1, true)})` }),
     summary: __('cfAria', 'Invested and portfolio value over time: {inv} invested, value {val}', { inv: money(lastInv), val: money(lastVal) }),
