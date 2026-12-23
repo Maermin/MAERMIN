@@ -6316,6 +6316,19 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
     React.createElement('span', null, __('demoBanner', '★ You are exploring MAERMIN with sample data — your real data is untouched. Changes made in demo mode are not saved.')),
     React.createElement(window.MaerminComponents.Button, { variant: 'secondary', size: 'sm', onClick: exitDemo }, __('demoExit', 'Exit demo')));
 
+  // A saved record that cannot be decrypted (storage.js damagedKeys): say so on
+  // every page, because the app shows that data as empty.
+  const DAMAGED_LABEL = { transactions: 'navTransactions', maermin_portfolios: 'navPortfolios', maermin_savings_plans: 'navSavingsPlans',
+    maermin_watchlist: 'navWatchlist', maermin_journal: 'navJournal', maermin_networth_accounts: 'navNetWorth', maermin_equity: 'navEquity', maermin_budget: 'navBudget' };
+  const renderDamagedBanner = () => {
+    const S = window.MaerminStorage, keys = !demoMode && S && S.damagedKeys ? S.damagedKeys() : [];
+    if (!keys.length) return null;
+    const list = keys.map(k => (DAMAGED_LABEL[k] && t[DAMAGED_LABEL[k]]) || k).join(', ');
+    return React.createElement('div', { className: 'ui-demo-banner', role: 'alert', 'data-testid': 'damaged-banner' },
+      React.createElement('span', { className: 'tone-loss' }, __('damagedBanner', 'This saved data cannot be read and is shown as empty: {list}. It is kept unchanged on this device, but new entries there are not saved. Restore a backup to repair it.', { list })),
+      React.createElement(window.MaerminComponents.Button, { variant: 'secondary', size: 'sm', onClick: () => setActiveView('data') }, __('damagedRestore', 'Restore a backup')));
+  };
+
   const renderRail = () => {
     const Nav = window.MaerminNav, C = window.MaerminComponents;
     const current = Nav.areaOf(activeView) || 'portfolio';
@@ -6613,7 +6626,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
             menuItem('logout', t.logout || 'Logout', () => { if (window.MaerminAuth) window.MaerminAuth.logout(); }, true)
           )),
         React.createElement('main', { className: 'maermin-main', id: 'main', tabIndex: -1 },
-          renderDemoBanner(), renderAtRestBanner(), renderAreaNav(), React.createElement(ViewErrorBoundary, { viewKey: activeView, theme: currentTheme }, renderView()))
+          renderDemoBanner(), renderDamagedBanner(), renderAtRestBanner(), renderAreaNav(), React.createElement(ViewErrorBoundary, { viewKey: activeView, theme: currentTheme }, renderView()))
       )
     ),
     renderDock(),

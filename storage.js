@@ -205,21 +205,33 @@
   }
 
   // ---- persist (debounced, async) ------------------------------------------
+  // The delay only collects the writes of one user action; until the save has
+  // finished, closing the tab loses the change - so it is short.
+  var PERSIST_MS = 40;
   var persistTimer = null;
   var persisting = false;
+  var running = Promise.resolve();   // settles with the save under way
+  var batch = [];                    // the keys that save writes
+  var rotation = Promise.resolve();  // settles with a key rotation under way
+  var closing = Promise.resolve();   // settles with the final save of a lock
   function schedulePersist() {
     if (persistTimer) clearTimeout(persistTimer);
-    persistTimer = setTimeout(function () { persist(); }, 300);
+    persistTimer = setTimeout(function () { persist(); }, PERSIST_MS);
   }
   function persist() {
     if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
     if (!mem || !Vault || !Vault.isUnlocked()) return Promise.resolve(false);
     if (persisting || rotating) { schedulePersist(); return Promise.resolve(false); }
+    return (running = save(null));
+  }
+  // Encrypts right away (a lock wipes the key after this call returns) and
+  // writes once `after` has settled.
+  function save(after) {
     persisting = true;
     var IDB = idbBackend();
     var p = IDB
-      ? persistPerKey(IDB)                                   // v12: per-key records
-      : Vault.encryptJSON(mem, CTX_BLOB).then(function (env) { return blobSet(env); }); // blob (LS)
+      ? persistPerKey(IDB, after)                            // v12: per-key records
+      : Vault.encryptJSON(withoutDamaged(mem), CTX_BLOB).then(function (env) { return Promise.resolve(after).then(function () { return blobSet(env); }); }); // blob (LS)
     return p
       .then(function () { persisting = false; reportSave(true); return true; })
       .catch(function (err) {
@@ -241,8 +253,12 @@
   // ---- hydrate (unlock → memory) -------------------------------------------
   // Reads the ciphertext blob and decrypts into `mem`, then installs the shim.
   // Fail-safe: any error leaves storage in native mode untouched.
-  function hydrate() {
+  // Unlocking right after a lock waits for the final save, or it would read
+  // the data from before it.
+  function hydrate() { return closing.then(readStore); }
+  function readStore() {
     if (!Vault || !Vault.isUnlocked()) return Promise.resolve(false);
+    damaged = {};
     var IDB = idbBackend();
     if (IDB) {
       // v12: prefer per-key records; fall back to a Phase-1 blob and migrate it.
@@ -346,19 +362,23 @@
   }
   function recKey(id) { return 'r:' + id; }
   // Persist only the dirty keys as individual encrypted records + the manifest.
-  function persistPerKey(IDB) {
+  function persistPerKey(IDB, after) {
     if (!_manifest) _manifest = {};
-    var names = Object.keys(dirty);
+    // A damaged record is kept as it is (see damagedKeys): never written over.
+    var names = Object.keys(dirty).filter(function (n) { return !damaged[n]; });
+    var write = function (fn) { return after ? after.then(fn) : fn(); };
     if (!names.length && !_migrateBlobPending) return Promise.resolve(); // nothing to write
     dirty = {}; // capture this batch; writes during the await re-dirty + re-persist
+    batch = names;
     var ops = names.map(function (name) {
       if (Object.prototype.hasOwnProperty.call(mem, name)) {
         if (!_manifest[name]) _manifest[name] = recId();
-        return Vault.encrypt(mem[name], recCtx(name)).then(function (env) { return IDB.set(recKey(_manifest[name]), env); });
+        var rid = _manifest[name];
+        return Vault.encrypt(mem[name], recCtx(name)).then(function (env) { return write(function () { return IDB.set(recKey(rid), env); }); });
       }
       var id = _manifest[name];           // removed key → drop its record + entry
       delete _manifest[name];
-      return id ? IDB.del(recKey(id)) : Promise.resolve();
+      return id ? write(function () { return IDB.del(recKey(id)); }) : Promise.resolve();
     });
     // Encrypt the manifest now (same tick as the records) so a lock() right
     // after this call cannot leave the batch without a readable manifest.
@@ -366,7 +386,20 @@
     return Promise.all(ops)
       .then(function () { return manifestEnv; })
       .then(function (env) { return IDB.set(MANIFEST_KEY, env); })
-      .then(function () { if (_migrateBlobPending) { _migrateBlobPending = false; return blobDel(); } });
+      .then(function () { batch = []; if (_migrateBlobPending) { _migrateBlobPending = false; return blobDel(); } });
+  }
+  // Records that exist but cannot be decrypted (B-17). The app sees such a key
+  // as empty, so its next save would replace the record for good. It stays
+  // untouched and out of sync and backups until the user restores a backup or
+  // a sync brings the data back (releaseDamaged). The app shows a message.
+  var damaged = {};
+  function damagedKeys() { return Object.keys(damaged); }
+  function releaseDamaged(key) { if (!damaged[key]) return false; delete damaged[key]; return true; }
+  function withoutDamaged(obj) {
+    if (!damagedKeys().length) return obj;
+    var out = Object.assign({}, obj);
+    damagedKeys().forEach(function (k) { delete out[k]; });
+    return out;
   }
   // Read mem from the per-key records; resolves null when there is no manifest
   // yet (caller then tries the Phase-1 blob).
@@ -379,7 +412,7 @@
         return Promise.all(Object.keys(map).map(function (name) {
           return IDB.get(recKey(map[name])).then(function (env) {
             if (!env) return null;
-            return Vault.decrypt(env, recCtx(name), { strict: strict }).then(function (plain) { return { name: name, value: plain }; }, function () { return null; });
+            return Vault.decrypt(env, recCtx(name), { strict: strict }).then(function (plain) { return { name: name, value: plain }; }, function () { damaged[name] = true; return null; });
           });
         })).then(function (rows) {
           var out = {};
@@ -469,6 +502,7 @@
 
   // Turn off: write current plaintext back as individual keys, drop the blob.
   function disableAtRest() {
+    if (damagedKeys().length) return Promise.reject(new Error('damaged-data')); // would delete the records
     var ls = window.localStorage;
     if (mem) {
       uninstallShim();
@@ -506,7 +540,7 @@
     Object.keys(sensitiveSet).forEach(function (k) {
       if (!isSensitive(k)) return;
       var v = (nativeGet || Storage.prototype.getItem).call(ls, k);
-      if (v === null || v === undefined) return;
+      if (v === null || v === undefined || damaged[k]) return;
       if (Object.prototype.hasOwnProperty.call(mem, k)) {
         // Already encrypted (this runs right after hydrate, so memory holds the
         // durable ciphertext's contents): the plaintext is a stale leftover
@@ -528,9 +562,18 @@
 
   // Wipe in-memory plaintext (called from the vault's onLock).
   function onLock() {
-    // Best-effort final flush so the latest session writes are encrypted.
-    var p = persist();
+    // Final save so the latest session writes are encrypted. While another save
+    // or a key rotation is running, this one encrypts now (the key is wiped next)
+    // and writes after it - including the keys of that save, should it fail.
+    if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+    var p;
+    if (mem && Vault && Vault.isUnlocked() && (persisting || rotating)) {
+      if (persisting) batch.forEach(function (k) { dirty[k] = true; });
+      var idle = function () {};
+      p = save(Promise.all([running.then(idle, idle), rotation.then(idle, idle)]));
+    } else p = persist();
     mem = null;
+    closing = p.then(function () {}, function () {});
     return p;
   }
 
@@ -546,8 +589,9 @@
   // Resolves with the handle (already committed).
   function rekey(handle) {
     if (!handle || typeof handle.commit !== 'function') return Promise.reject(new Error('no-rotation'));
+    if (damagedKeys().length) return Promise.reject(new Error('damaged-data')); // the old records are deleted at the end
     var wait = function () { return persisting ? new Promise(function (r) { setTimeout(r, 50); }).then(wait) : Promise.resolve(); };
-    return wait().then(function () {
+    return (rotation = wait().then(function () {
       rotating = true;
       var IDB = idbBackend();
       var snapshot = mem ? Object.assign({}, mem) : null;
@@ -568,10 +612,10 @@
       return staged.then(function (st) {
         handle.commit();                                   // <- commit point
         var oldMap = _manifest || {};
+        if (st.kind === 'idb') _manifest = st.map;         // a lock from here on saves under the new ids
         var done;
         if (st.kind === 'idb') {
           done = IDB.set(MANIFEST_KEY, st.env).then(function () { return IDB.del(MANIFEST_NEXT); }).then(function () {
-            _manifest = st.map;
             return Promise.all(Object.keys(oldMap).map(function (n) { return IDB.del(recKey(oldMap[n])); }));
           }).then(function () { return blobDel(); });
         } else if (st.kind === 'blob') {
@@ -584,15 +628,15 @@
           if (Object.keys(dirty).length) schedulePersist();
           return handle;
         });
-      }, function (e) { rotating = false; throw e; });
-    });
+      }).catch(function (e) { rotating = false; throw e; });
+    }));
   }
 
   // Export the current decrypted snapshot (for sync-engine.js to wrap+upload).
   function snapshotPlaintext() {
     if (mem) {
       var copy = {};
-      Object.keys(mem).forEach(function (k) { copy[k] = mem[k]; });
+      Object.keys(mem).forEach(function (k) { if (!damaged[k]) copy[k] = mem[k]; });
       return copy;
     }
     // at-rest off: read native plaintext
@@ -665,7 +709,7 @@
     // imported blob (which then re-migrates to fresh per-key records). Orphaned
     // old record blobs are harmless (random ids, encrypted, unreferenced).
     var IDB = idbBackend();
-    _manifest = null; dirty = {};
+    _manifest = null; dirty = {}; damaged = {};
     var pre = IDB ? IDB.del(MANIFEST_KEY).then(function () {}, function () {}) : Promise.resolve();
     return pre.then(function () { return blobSet(obj.blob); }).then(function () { return true; });
   }
@@ -676,6 +720,7 @@
       if (document.visibilityState === 'hidden') flush();
     });
     window.addEventListener('pagehide', function () { flush(); });
+    window.addEventListener('beforeunload', function () { flush(); }); // a head start on pagehide
   }
 
   // Wire the vault's auto-lock to wipe memory.
@@ -694,6 +739,8 @@
     persist: persist,
     flush: flush,
     rekey: rekey,
+    damagedKeys: damagedKeys,
+    releaseDamaged: releaseDamaged,
     onLock: onLock,
     snapshotPlaintext: snapshotPlaintext,
     restoreBackup: restoreBackup,
