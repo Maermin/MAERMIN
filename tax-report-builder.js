@@ -181,14 +181,23 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       longTermTax: longTermTax, totalTax: shortTermTax + longTermTax, shortTermRate: 24, longTermRate: 15 };
   }
 
-  // Units of `symbol` held at the end of `iso`: open lots of the one FIFO
+  // Units of `symbol` held at the end of `year`: open lots of the one FIFO
   // ledger (txs are already split-adjusted by build(), so no second pass).
-  function unitsAt(txs, symbol, iso) {
+  // A unit bought during the year counts with its twelfths (sec. 18 (2)
+  // InvStG), the share of the year's Vorabpauschale that belongs to it.
+  function monthsFactor(date, year) {
+    var GT = (typeof window !== 'undefined' && window.TaxCalculationEngine && window.TaxCalculationEngine.GermanTax) || require('./tax-calculation-engine.js').GermanTax;
+    return GT.monthsFactorForPurchase(ymd(date), year);
+  }
+  function weightedUnitsAt(txs, symbol, year) {
+    var iso = year + '-12-31';
     var f = (txs || []).filter(function (tx) {
       return tx && (tx.type === 'buy' || tx.type === 'sell') && String(tx.symbol || tx.name || '').toUpperCase() === symbol && ymd(tx.date) <= iso;
     });
     var q = 0;
-    ledger().build(f, { exchangeRate: 1, applyCorporateActions: false }).list.forEach(function (g) { q += g.openQty; });
+    ledger().build(f, { exchangeRate: 1, applyCorporateActions: false }).list.forEach(function (g) {
+      g.openLots.forEach(function (l) { q += l.qty * monthsFactor(l.date, year); });
+    });
     return q > 1e-9 ? q : 0;
   }
 
@@ -202,8 +211,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (!(yr < sellYear) || !(amt > 0)) return;
       var yearEnd = yr + '-12-31';
       if (String(d.acquisitionDate) > yearEnd) return; // lot not held at that year end
-      var units = unitsAt(txs, d.symbol, yearEnd);
-      if (units > 0) credit += amt * Math.min(1, d.quantity / units);
+      var units = weightedUnitsAt(txs, d.symbol, yr);
+      if (units > 0) credit += amt * Math.min(1, d.quantity * monthsFactor(d.acquisitionDate, yr) / units);
     });
     return credit;
   }
