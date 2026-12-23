@@ -3671,6 +3671,44 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // N-03: broker CSV files in the wizard: DEGIRO's date, currency and fee, and
+  // a hint for what could not be read for certain.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    let err = '', txs = [], hint = '';
+    const upload = async (tile, name, csv) => {
+      await openView(page, 'data');
+      await page.locator('.ui-bi-tile', { hasText: tile }).click();
+      await page.locator('input[type=file][accept*=".pdf"]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(csv) });
+      await page.locator('.ui-bi-chips').first().waitFor({ timeout: 10000 });
+    };
+    try {
+      await createVault(page, base);
+      await page.evaluate(() => localStorage.setItem('maermin_onboarded', '1'));
+      await page.waitForTimeout(1500);
+      await unlock(page, base);
+      await page.keyboard.press('Escape');
+      await upload('Binance', 'binance.csv', 'Date(UTC),Pair,Side,Price,Executed,Amount,Fee\n2024-03-15 10:00:00,ETHEUR,BUY,3300,1ETH,3300EUR,0.005BNB');
+      hint = await page.locator('[data-testid="import-warnings"]').innerText({ timeout: 5000 });
+      if (process.env.SHOT) { await page.waitForTimeout(800); await page.screenshot({ path: process.env.SHOT + '-hint.png' }); }
+      await page.reload();
+      await unlock(page, base);
+      await upload('DEGIRO', 'Transactions.csv', 'Datum,Uhrzeit,Produkt,ISIN,Referenzbörse,Ausführungsort,Anzahl,Kurs,,Wert in Lokalwährung,,Wert,,Wechselkurs,Transaktionsgebühren,,Gesamt,,Order-ID\n05-03-2024,15:30,APPLE INC,US0378331005,NDQ,XNAS,10,"172,5000",USD,"-1725,00",USD,"-1584,62",EUR,"1,0886","-2,00",EUR,"-1586,62",EUR,,abc');
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-degiro.png' });
+      await page.getByRole('button', { name: /✓ Import 1/ }).click();
+      await page.waitForFunction(() => /US0378331005/.test(localStorage.getItem('transactions') || ''), null, { timeout: 10000 });
+      txs = await page.evaluate(() => JSON.parse(localStorage.getItem('transactions') || '[]'));
+    } catch (e) { err = e.message.split('\n')[0]; }
+    const d = txs[0] || {};
+    ok('N-03: the DEGIRO file is booked on 5 March, in USD, with the fee in USD', !err && txs.length === 1 && d.date === '2024-03-05' && d.currency === 'USD' && d.price === 172.5 && Math.abs(d.fees - 2.1772) < 1e-6, err || JSON.stringify(txs));
+    ok('N-03: a fee that was not booked is named in the preview', /0\.005 BNB/.test(hint), err || hint);
+    ok('no page errors in the broker-CSV session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // Feature (audit 2026-10-24 E3): "Undo this import". A manual import is
   // listed under Recent imports; Undo moves its rows (and only those) to the
   // Trash, and the toast's Undo brings them back.

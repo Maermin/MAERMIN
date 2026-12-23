@@ -625,7 +625,7 @@ function csvCell(cell) {
  */
 function exportToCSV(transactions, options = {}) {
   const headers = options.headers || [
-    'Date', 'Type', 'Symbol', 'Category', 'Quantity', 'Price', 'Total', 'Fees', 'Currency'
+    'Date', 'Type', 'Symbol', 'Category', 'Quantity', 'Price', 'Total', 'Fees', 'Currency', 'Withholding Tax'
   ];
 
   // P5-1.3: a cash booking has no quantity or price; its Total is the amount,
@@ -643,7 +643,8 @@ function exportToCSV(transactions, options = {}) {
       cash ? '' : (tx.price || ''),
       cash ? (L.CASH_TYPES[tx.type].sign * (Number(tx.amount) || 0)).toFixed(2) : ((tx.quantity || 0) * (tx.price || 0)).toFixed(2),
       tx.fees || '',
-      tx.currency || ''
+      tx.currency || '',
+      tx.withholdingTax || ''
     ];
   });
 

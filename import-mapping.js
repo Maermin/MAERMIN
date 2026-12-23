@@ -70,18 +70,19 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   /** Suggested column → field map per broker (header substrings, first match wins). */
   const BROKER_HINTS = {
     traderepublic: { date: ['date', 'datum'], type: ['type', 'transaction'], symbol: ['isin', 'ticker', 'symbol'], quantity: ['shares', 'anzahl', 'quantity'], price: ['price', 'kurs', 'share price'], fee: ['fee', 'gebühr'], currency: ['currency', 'währung'] },
-    degiro:        { date: ['datum', 'date'], type: ['description', 'beschrijving'], symbol: ['isin'], quantity: ['quantity', 'aantal'], price: ['price', 'koers'], fee: ['fee', 'kosten', 'transaction costs'], currency: ['currency', 'valuta'] },
+    // DEGIRO names no type (the sign of the quantity says it) and leaves the header of each currency column empty
+    degiro:        { date: ['datum', 'date'], type: ['description', 'beschrijving'], symbol: ['isin'], quantity: ['anzahl', 'quantity', 'aantal'], price: ['kurs', 'price', 'koers'], fee: ['transaktionsgebühren', 'transaction and/or third', 'transaction costs', 'transactiekosten', 'fee', 'kosten'], currency: ['kurs (2)', 'price (2)', 'koers (2)', 'currency', 'valuta'] },
     scalable:      { date: ['date', 'datum'], type: ['type'], symbol: ['isin'], quantity: ['quantity', 'shares'], price: ['price', 'executionprice'], fee: ['fee'], currency: ['currency'] },
     ibkr:          { date: ['date/time', 'date'], type: ['buy/sell', 'type'], symbol: ['symbol'], quantity: ['quantity'], price: ['t. price', 'price'], fee: ['comm/fee', 'commission'], currency: ['currency'] },
-    coinbase:      { date: ['timestamp', 'date'], type: ['transaction type'], symbol: ['asset'], quantity: ['quantity transacted', 'quantity'], price: ['spot price at transaction', 'spot price'], fee: ['fees', 'fee'], currency: ['spot price currency', 'currency'] },
+    coinbase:      { date: ['timestamp', 'date'], type: ['transaction type'], symbol: ['asset'], quantity: ['quantity transacted', 'quantity'], price: ['price at transaction', 'spot price'], fee: ['fees and/or spread', 'fees', 'fee'], currency: ['price currency', 'currency'] },
     binance:       { date: ['date(utc)', 'date', 'utc_time'], type: ['side', 'operation'], symbol: ['pair', 'coin', 'market'], quantity: ['executed', 'amount', 'change'], price: ['price'], fee: ['fee'], currency: ['quote', 'currency'] },
     kraken:        { date: ['time'], type: ['type'], symbol: ['pair'], quantity: ['vol'], price: ['price'], fee: ['fee'], currency: ['currency'] },
     cointracking:  { date: ['date'], type: ['type'], symbol: ['buy', 'sell', 'cur.'], quantity: ['buy', 'sell'], price: ['price'], fee: ['fee'], currency: ['cur.'] },
-    trading212:    { date: ['time', 'date'], type: ['action', 'type'], symbol: ['ticker', 'isin'], quantity: ['no. of shares', 'quantity'], price: ['price / share', 'price'], fee: ['fee', 'charge amount'], currency: ['currency (price / share)', 'currency'] },
+    trading212:    { date: ['time', 'date'], type: ['action', 'type'], symbol: ['isin', 'ticker'], quantity: ['no. of shares', 'quantity'], price: ['price / share', 'price'], fee: ['fee', 'charge amount'], currency: ['currency (price / share)', 'currency'] },
     revolut:       { date: ['date', 'completed date'], type: ['type'], symbol: ['ticker'], quantity: ['quantity'], price: ['price per share'], fee: ['fee', 'commission'], currency: ['currency'] },
     flatex:        { date: ['buchtag', 'valuta', 'date'], type: ['transaktion', 'type', 'art'], symbol: ['isin'], quantity: ['stück', 'nominal', 'menge'], price: ['kurs', 'ausführungskurs'], fee: ['provision', 'entgelt', 'gebühr'], currency: ['währung', 'currency'] },
     consorsbank:   { date: ['buchungstag', 'datum', 'date'], type: ['transaktionstyp', 'art', 'type'], symbol: ['isin'], quantity: ['nominal', 'stück', 'menge'], price: ['ausführungskurs', 'kurs'], fee: ['provision', 'entgelt'], currency: ['währung', 'currency'] },
-    bitpanda:      { date: ['timestamp', 'date'], type: ['transaction type', 'in/out'], symbol: ['asset'], quantity: ['amount asset', 'amount'], price: ['asset market price', 'price'], fee: ['fee'], currency: ['fiat', 'currency'] }
+    bitpanda:      { date: ['timestamp', 'date'], type: ['transaction type', 'in/out'], symbol: ['asset'], quantity: ['amount asset', 'amount'], price: ['asset market price', 'price'], fee: ['fee'], currency: ['asset market price currency', 'fiat', 'currency'] }
   };
 
   // Normalisation tables for transaction "type".
@@ -165,13 +166,13 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
   /**
    * Parse a date string into ISO `YYYY-MM-DD`. Understands ISO, `DD.MM.YYYY`,
-   * `DD/MM/YYYY`, `MM/DD/YYYY` (with optional time). `locale` disambiguates the
+   * `DD/MM/YYYY`, `DD-MM-YYYY`, `MM/DD/YYYY` (with optional time). `locale` disambiguates the
    * slash format ('de' → day-first, 'us' → month-first). → 'YYYY-MM-DD' | null
    */
   // A UTC timestamp (trailing Z / offset, or `utc` set because the column says
   // "(UTC)") is booked on the user's LOCAL day, like the API sync does since
   // BUG-004: Binance "2024-12-31 23:30:00" UTC is 1 Jan in Berlin (AUDIT BUG-027).
-  const ISO_TS = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
+  const ISO_TS = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?\s*(Z|UTC|[+-]\d{2}:?\d{2})?$/i;
   function localDay(t) { const d = new Date(t); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
   function parseDate(value, locale, utc) {
     const raw = String(value == null ? '' : value).trim();
@@ -179,7 +180,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     // ISO first (YYYY-MM-DD[...])
     const ts = raw.match(ISO_TS);
     if (ts && ts[4] != null && (ts[7] || utc)) {
-      const zone = ts[7] ? (/^z$/i.test(ts[7]) ? 'Z' : ts[7].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')) : 'Z';
+      const zone = ts[7] ? (/^(z|utc)$/i.test(ts[7]) ? 'Z' : ts[7].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')) : 'Z';
       const t = Date.parse(`${ts[1]}-${ts[2]}-${ts[3]}T${ts[4]}:${ts[5]}:${ts[6] || '00'}${zone}`);
       if (!isNaN(t)) return localDay(t);
     }
@@ -188,8 +189,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     // DD.MM.YYYY  (always day-first)
     m = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/);
     if (m) return iso(m[3], m[2], m[1]);
-    // D/M/Y or M/D/Y
-    m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    // D/M/Y or M/D/Y, also with dashes (DEGIRO: 05-03-2024 is 5 March)
+    m = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})/);
     if (m) {
       let a = +m[1], b = +m[2];
       let day, month;
@@ -203,6 +204,28 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     const t = Date.parse(raw);
     if (!isNaN(t)) { const d = new Date(t); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
     return null;
+  }
+  // Day or month first? One date with a number over 12 decides for the whole
+  // column. → { order: 'de' | 'us' | undefined, unsure: a value that both
+  // orders can read, when nothing decides }. Dashes are day-first.
+  function dateOrder(values) {
+    let day = 0, month = 0, dash = false, both = '';
+    (values || []).forEach((v) => {
+      const m = String(v == null ? '' : v).trim().match(/^(\d{1,2})([\/-])(\d{1,2})[\/-]\d{2,4}/);
+      if (!m) return;
+      if (m[2] === '-') dash = true;
+      if (+m[1] > 12) day++;
+      else if (+m[3] > 12) month++;
+      else if (m[1] !== m[3]) both = both || String(v).trim();
+    });
+    if (day || month) return { order: day >= month ? 'de' : 'us', unsure: '' };
+    return dash ? { order: 'de', unsure: '' } : { order: undefined, unsure: both };
+  }
+  // The code of a currency column. Pence keep their spelling: GBp cut to GBP
+  // would be a hundred times too much.
+  function currencyCode(value) {
+    const s = String(value == null ? '' : value).trim();
+    return s === 'GBp' ? s : s.toUpperCase().slice(0, 3);
   }
   function iso(y, mo, d) {
     y = +y; if (y < 100) y += y < 70 ? 2000 : 1900;
@@ -297,11 +320,27 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (cur.trim() !== '') out.push(cur);
     return out;
   }
+  // Coinbase and Bitpanda write a few lines above the table: the header is then
+  // the first line with at least five columns.
+  function headerLine(lines) {
+    const width = (l) => splitLine(l, sniffDelimiter(l)).length;
+    if (width(lines[0]) >= 4) return 0;
+    const i = lines.slice(0, 20).findIndex((l) => width(l) >= 5);
+    return i > 0 ? i : 0;
+  }
+  function delimiterOf(text) { const l = splitRecords(text); return l.length ? sniffDelimiter(l[headerLine(l)]) : ','; }
   function parseCSV(text) {
-    const lines = splitRecords(text);
-    if (lines.length === 0) return { headers: [], rows: [] };
+    const all = splitRecords(text);
+    if (all.length === 0) return { headers: [], rows: [] };
+    const lines = all.slice(headerLine(all));
     const delim = sniffDelimiter(lines[0]);
-    const headers = splitLine(lines[0], delim);
+    // A column without a header is named after the one before it ("Kurs (2)"):
+    // DEGIRO puts the currency there, and unnamed columns overwrote each other.
+    let named = '', n = 1;
+    const headers = splitLine(lines[0], delim).map((h) => {
+      if (h) { named = h; n = 1; return h; }
+      return named ? named + ' (' + (++n) + ')' : h;
+    });
     const rows = lines.slice(1).map((line) => {
       const vals = splitLine(line, delim);
       const obj = {};
@@ -319,16 +358,33 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
    * is meant to be SHOWN to the user and edited before commit.
    * → { date, type, symbol, quantity, price, fee, currency } (header name | null)
    */
-  function suggestMapping(headers, brokerId) {
+  // The hints are tried in their order, each one first as the whole header, then
+  // as a part of it. With `rows`, a column whose values cannot be the field is
+  // passed over: a price has digits, a type has letters, a currency is a code.
+  function suggestMapping(headers, brokerId, rows) {
     const hs = headers || [];
-    const find = (subs) => hs.find((h) => subs.some((s) => lc(h).includes(s))) || null;
+    const valuesOf = (h) => (rows || []).slice(0, 200).map((r) => String(r[h] == null ? '' : r[h]).trim()).filter((v) => v && v !== '-');
+    const fits = (f, h) => {
+      const v = valuesOf(h);
+      if (!v.length) return true;
+      if (f === 'quantity' || f === 'price' || f === 'fee') return v.some((x) => /\d/.test(x));
+      if (f === 'type') return !/ \(\d+\)$/.test(h) && v.some((x) => /[a-z]/i.test(x)); // never an unnamed column
+      if (f === 'currency') return v.some((x) => /^[a-z]{3,5}$/i.test(x));
+      return true;
+    };
+    const find = (subs, f) => {
+      for (const same of [(h, x) => lc(h) === x, (h, x) => lc(h).includes(x)]) {
+        for (const x of subs) { const h = hs.find((c) => same(c, x) && fits(f, c)); if (h) return h; }
+      }
+      return null;
+    };
     const mapping = {};
     const hints = (brokerId && BROKER_HINTS[brokerId]) || {};
     for (const f of FIELDS) {
-      mapping[f] = (hints[f] && find(hints[f])) || null;
+      mapping[f] = (hints[f] && find(hints[f], f)) || null;
     }
     const generic = { date: ['date', 'datum', 'time', 'zeit'], type: ['type', 'side', 'action', 'transaction', 'typ'], symbol: ['symbol', 'isin', 'ticker', 'asset', 'pair', 'coin', 'wkn'], quantity: ['quantity', 'qty', 'shares', 'amount', 'anzahl', 'vol', 'executed'], price: ['price', 'kurs', 'rate', 'koers'], fee: ['fee', 'fees', 'commission', 'gebühr', 'kosten'], currency: ['currency', 'währung', 'cur', 'valuta'] };
-    for (const f of FIELDS) if (!mapping[f]) mapping[f] = find(generic[f]);
+    for (const f of FIELDS) if (!mapping[f]) mapping[f] = find(generic[f], f);
     return mapping;
   }
 
@@ -343,32 +399,53 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     const locale = opts.locale;
     const transactions = [];
     const errors = [];
+    const warnings = [];
+    const headers = Object.keys((rows || [])[0] || {});
+    const header = (re) => headers.find((h) => re.test(h.trim()));
+    const order = dateOrder((opts.dateRows || rows || []).map((r) => r[mapping.date]));
+    const dateLocale = order.order || locale;
+    if (order.unsure && !opts.dateRows) warnings.push(__('imDateOrder', 'Dates like {raw} can be read in two ways. They were read as {date} - check one of them.', { raw: order.unsure, date: parseDate(order.unsure, dateLocale) || '?' }));
+    const statusCol = header(/^status$/i), categoryCol = header(/^category$/i), amountCol = header(/^(amount|total|total amount|betrag)$/i), taxCol = header(/^(tax|steuer)$/i);
+    const rateCol = header(/^(exchange rate|wechselkurs|wisselkoers)$/i);
+    // the fee's own currency: the unnamed column after it, or "Currency (<fee>)", or "Fee asset"
+    const feeCurCol = mapping.fee ? headers.find((h) => [mapping.fee + ' (2)', 'currency (' + mapping.fee + ')', mapping.fee + ' asset'].some((x) => lc(x) === lc(h))) : null;
     (rows || []).forEach((row, i) => {
-      const rowNo = i + 1; // 1-based, header is row 0
+      const rowNo = (opts.firstRow || 1) + i; // 1-based, header is row 0
       const get = (f) => (mapping[f] ? row[mapping[f]] : undefined);
+      const status = statusCol ? String(row[statusCol] || '').trim() : '';
+      if (/^(cancel|reject|expire|pending|fail|storniert|abgelehnt|abgelaufen|offen|ausstehend)/i.test(status)) {
+        errors.push({ row: rowNo, reason: __('imStatus', 'not executed (status "{status}") - not booked', { status }), raw: row });
+        return;
+      }
+      // A Category column (MAERMIN's own export) wins over the file's default.
+      const own = categoryCol ? ownCategory(row[categoryCol]) : '';
+      if (own === 'options') {
+        errors.push({ row: rowNo, reason: __('imOption', 'an option cannot be read back from a CSV (strike and expiry are missing) - restore it from a backup'), raw: row });
+        return;
+      }
       // A CS2 market name is a skin whatever the file's default category says,
       // and keeps its spelling (market names are matched exactly; upper-casing it
       // as a stock ticker left it without a price and sent it to Yahoo).
       const T = tickersApi();
       const rawSym = String(get('symbol') == null ? '' : get('symbol')).trim();
       const isSkin = !!(T && T.looksLikeSkin && T.looksLikeSkin(rawSym));
-      const rowCategory = isSkin ? 'skins' : category;
+      const rowCategory = isSkin ? 'skins' : own || category;
       // A crypto "Pair"/"Market" column (or Kraken's legacy pair shape) holds the
       // pair, not the asset: book the base asset in the quote's currency.
       const pairColumn = /pair|market/i.test(String(mapping.symbol || ''));
       const pair = (!isSkin && rowCategory === 'crypto' && (pairColumn || KRAKEN_LEGACY.test(rawSym.toUpperCase())))
         ? splitCryptoPair(rawSym) : null;
       const symbol = isSkin ? (T.normalizeSkinName ? T.normalizeSkinName(rawSym) : rawSym)
-        : normalizeSymbol(pair && pair.quote ? pair.base : rawSym, category);
+        : normalizeSymbol(pair && pair.quote ? pair.base : rawSym, rowCategory);
       const pairCurrency = pair && pair.quote ? (ctFiat(pair.quote) || '') : null;
       if (pair && pair.quote && !pairCurrency) {
         errors.push({ row: rowNo, reason: __('imPairQuote', '{pair} is priced in {quote}, not in a currency — import it from a file with fiat prices', { pair: rawSym, quote: pair.quote }), raw: row });
         return;
       }
-      const date = parseDate(get('date'), locale, /utc/i.test(String(mapping.date || '')));
+      const date = parseDate(get('date'), dateLocale, /utc/i.test(String(mapping.date || '')));
       const rawQty = parseNumber(get('quantity'), locale);
-      const quantity = Math.abs(rawQty);
-      const price = parseNumber(get('price'), locale);
+      let quantity = Math.abs(rawQty);
+      let price = parseNumber(get('price'), locale);
       const cashType = !symbol ? CASH_WORDS[lc(get('type'))] : null;
       if (cashType) {
         // The amount sits in the quantity column ("Amount", "Betrag"), times
@@ -383,9 +460,13 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           return;
         }
         transactions.push({ category: 'cashflow', type: cashType, amount: Math.round(amount * 1e6) / 1e6, date,
-          currency: (String(get('currency') || opts.currency || 'EUR').trim().toUpperCase()).slice(0, 3) || 'EUR' });
+          currency: currencyCode(get('currency') || opts.currency) || 'EUR' });
         return;
       }
+      // A payout without a number of shares (Scalable): its amount is booked.
+      const paid = amountCol ? Math.abs(parseNumber(row[amountCol], locale)) : NaN;
+      const payout = classifyType(get('type')) === 'dividend';
+      if (payout && paid > 0 && !(quantity > 0) && !(price > 0)) { quantity = 1; price = paid; }
       const missing = [];
       if (!symbol) missing.push('symbol');
       if (!date) missing.push('date');
@@ -406,14 +487,19 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       }
       if (!type) type = rawQty < 0 ? 'sell' : 'buy';
       const feeNum = parseNumber(get('fee'), locale);
+      const currency = currencyCode(get('currency') || pairCurrency || opts.currency) || 'EUR';
+      const fee = feeIn(feeNum, get('fee'), feeCurCol ? row[feeCurCol] : '', { currency, symbol, price, rate: rateCol ? parseNumber(row[rateCol], locale) : NaN });
+      if (fee.left) warnings.push(__('imFeeCurrency', 'Row {row}: the fee of {fee} is in another currency than the trade and was not booked. Add it by hand.', { row: rowNo, fee: fee.left }));
+      const taxNum = payout && taxCol ? Math.abs(parseNumber(row[taxCol], locale)) : 0;
+      if (taxNum > 0) warnings.push(__('imPayoutTax', 'Row {row}: tax of {tax} {cur} on a payout was not booked. If it is foreign withholding tax, add it to the dividend.', { row: rowNo, tax: String(row[taxCol]).trim(), cur: currency }));
       const tx = {
         category: rowCategory,
         type,
         symbol,
         quantity,
         price: Math.abs(price),
-        fees: isFinite(feeNum) ? Math.abs(feeNum) : 0,
-        currency: (String(get('currency') || pairCurrency || opts.currency || 'EUR').trim().toUpperCase()).slice(0, 3) || 'EUR',
+        fees: fee.value,
+        currency,
         date
       };
       // P5-3.2: a WithholdingTax / Quellensteuer column (PDF import) - on dividends only
@@ -422,7 +508,32 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (isFinite(whtNum) && whtNum !== 0) tx.withholdingTax = Math.abs(whtNum);
       transactions.push(tx);
     });
-    return { transactions, errors, stats: { total: (rows || []).length, ok: transactions.length, failed: errors.length } };
+    return { transactions, errors, warnings, stats: { total: (rows || []).length, ok: transactions.length, failed: errors.length } };
+  }
+
+  /** A value of a Category column → a known category id, else ''. */
+  function ownCategory(value) {
+    const c = lc(value);
+    const C = typeof window !== 'undefined' && window.MaerminCategories;
+    const custom = C && C.ids ? C.ids() : [];
+    return QUICK_CATEGORIES.concat(['bonds', 'options'], custom).find((x) => lc(x) === c) || '';
+  }
+
+  // The fee in the trade's currency. A fee in another one ("0.0001BTC", DEGIRO's
+  // euros on a dollar trade) is converted with what the row itself says: the
+  // price for a fee in the traded coin, the exchange rate column (trade currency
+  // per euro) for a fee in euros. Otherwise `left` names it: never booked as is.
+  function feeIn(amount, raw, feeCurrency, t) {
+    const value = isFinite(amount) ? Math.abs(amount) : 0;
+    if (!value) return { value: 0 };
+    const unit = /[a-z]{2,6}\d*$/i.exec(String(raw).trim());
+    const cur = String(feeCurrency || '').trim() || (unit ? unit[0] : '');
+    if (!/^[a-z]{2,10}$/i.test(cur)) return { value };
+    const c = currencyCode(cur) === 'GBp' ? 'GBp' : cur.toUpperCase();
+    if (c === t.currency || ctFiat(c) === t.currency) return { value };
+    if (c === String(t.symbol).toUpperCase() && t.price > 0) return { value: round(value * Math.abs(t.price)) };
+    if (c === 'EUR' && t.rate > 0) return { value: round(value * t.rate) };
+    return { value: 0, left: String(value) + ' ' + c };
   }
 
   /**
@@ -447,24 +558,25 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       const tr = TI.parse(text, opts);
       return { transactions: tr.transactions, errors: tr.errors, warnings: tr.warnings };
     }
-    const mapping = suggestMapping(headers);
+    const mapping = suggestMapping(headers, null, rows);
     // the file's number format, found like in the wizard ("12,345" in a German file is 12.345)
-    const locale = opts.locale || inferLocale(rows, mapping, sniffDelimiter(splitRecords(text)[0] || ''));
+    const locale = opts.locale || inferLocale(rows, mapping, delimiterOf(text));
     const catHeader = headers.find((h) => lc(h) === 'category');
     const notesHeader = headers.find((h) => lc(h) === 'notes' || lc(h) === 'note');
     const fallback = QUICK_CATEGORIES.indexOf(opts.category) > -1 ? opts.category : 'crypto';
-    const transactions = [], errors = [];
+    const transactions = [], errors = [], warnings = [];
     rows.forEach((row, i) => {
       const c = catHeader ? lc(row[catHeader]) : '';
       const category = QUICK_CATEGORIES.indexOf(c) > -1 ? c : fallback;
-      const res = applyMapping([row], mapping, { category, locale, currency: opts.currency });
-      res.errors.forEach((e) => errors.push(Object.assign({}, e, { row: i + 1 })));
+      const res = applyMapping([row], mapping, { category, locale, currency: opts.currency, dateRows: rows, firstRow: i + 1 });
+      res.errors.forEach((e) => errors.push(e));
+      res.warnings.forEach((w) => warnings.push(w));
       res.transactions.forEach((tx) => {
         if (notesHeader && row[notesHeader]) tx.notes = String(row[notesHeader]);
         transactions.push(tx);
       });
     });
-    return { transactions, errors };
+    return { transactions, errors, warnings };
   }
 
   /** Stable identity key for duplicate detection. */
@@ -556,15 +668,14 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       };
     }
     const category = opts.category || (broker && broker.category) || 'stocks';
-    const mapping = opts.mapping || suggestMapping(headers, broker && broker.id);
-    const firstLine = splitRecords(csvText)[0] || '';
-    const locale = opts.locale || inferLocale(rows, mapping, sniffDelimiter(firstLine));
+    const mapping = opts.mapping || suggestMapping(headers, broker && broker.id, rows);
+    const locale = opts.locale || inferLocale(rows, mapping, delimiterOf(csvText));
     const applied = applyMapping(rows, mapping, { category, locale, currency: opts.currency });
     const dup = findDuplicates(applied.transactions, opts.existing || []);
     return {
       headers, rows, broker, category, mapping, locale,
       transactions: dup.marked,
-      errors: applied.errors,
+      errors: applied.errors, warnings: applied.warnings,
       duplicates: dup.duplicates.length,
       stats: Object.assign({ duplicates: dup.duplicates.length }, applied.stats)
     };
