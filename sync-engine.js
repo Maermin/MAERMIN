@@ -398,6 +398,8 @@
     var dropped = [];
     Object.keys(data).forEach(function (k) {
       if (!syncableKey(k)) { dropped.push(k); return; }
+      // the synced copy replaces a record that cannot be read here
+      if (Storage && Storage.releaseDamaged) Storage.releaseDamaged(k);
       try { localStorage.setItem(k, data[k]); } catch (e) {}
     });
     if (dropped.length) _lastDropped = dropped;
@@ -451,6 +453,7 @@
   // ---- orchestration -------------------------------------------------------
   var _transport = null;
   var _syncing = false;
+  var _again = false;      // a change asked for a sync while one was running
   var _lastDropped = [];   // keys a remote snapshot carried but may not set (SEC-019)
   var _listeners = [];
   function onChange(cb) { if (typeof cb === 'function') _listeners.push(cb); }
@@ -529,8 +532,8 @@
   function sync() {
     if (!_transport) return Promise.reject(new Error('not-configured'));
     if (!Vault || !Vault.isUnlocked()) return Promise.reject(new Error('locked'));
-    if (_syncing) return Promise.resolve({ skipped: true });
-    _syncing = true;
+    if (_syncing) { _again = true; return Promise.resolve({ skipped: true }); }
+    _syncing = true; _again = false;
     _appliedLocal = false;
     emit({ type: 'start' });
 
@@ -550,6 +553,9 @@
           pipeline = pushSnapshot(account, 0, localSnap, [], true);
         } else {
           return decryptBlob(remote.blob).then(function (remoteSnap) {
+            // Read the local data again: it may have changed while the request
+            // was under way. From here to applySnapshot nothing waits.
+            localSnap = buildSnapshot();
             var localHash = snapshotHash(localSnap);
             var remoteHash = snapshotHash(remoteSnap);
             if (localHash === remoteHash) {
@@ -581,6 +587,7 @@
       if (result && typeof result === 'object') result.appliedLocal = _appliedLocal;
       setLastError(null);
       _syncing = false; emit({ type: 'done', result: result });
+      if (_again) { _again = false; scheduleSync(); }
       return result;
     }).catch(function (e) {
       // Remember the failure so the UI can show it - background syncs used to
@@ -673,7 +680,8 @@
           if (r && r.conflict) {
             // Another device wrote between our get and put — merge again and retry once.
             return decryptBlob(r.blob).then(function (serverSnap) {
-              var m = mergeSnapshots(snapshot, serverSnap, loadBase());
+              // the current local data, not the copy from before the upload
+              var m = mergeSnapshots(buildSnapshot(), serverSnap, loadBase());
               applySnapshot(m.merged);
               return encryptSnapshot(m.merged).then(function (blob2) {
                 // Retry against the server's rev — the account already exists, so
@@ -681,6 +689,9 @@
                 return buildAuth(account, r.serverRev, blob2, false).then(function (auth2) {
                   return _transport.put(account, r.serverRev, blob2, auth2).then(function (r2) {
                     if (r2 && r2.unauthorized) throw new Error('sync-unauthorized');
+                    // A third device was faster again: nothing was uploaded. The
+                    // sync state stays as it was, so the next sync merges again.
+                    if (!r2 || r2.conflict) throw new Error('sync-conflict');
                     var st = loadState();
                     st.rev = r2.rev; st.lastHash = snapshotHash(m.merged); st.lastSyncAt = Date.now();
                     saveBase(keyHashes(m.merged));

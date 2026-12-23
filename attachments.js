@@ -79,10 +79,78 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function saveIndex(d, index) { return d.V.encryptJSON(index, CTX).then(function (env) { return d.I.set(INDEX_KEY, env); }); }
   function keyOf(txId, id) { return 'att:' + txId + ':' + id; }
 
+  // Replacing the vault's data key (auth.js rotateKey): the documents are
+  // written a second time under the new key (…:next) BEFORE the key changes and
+  // take the place of the old ones after. The index is staged last, so it says
+  // which side a crash was on: readable with the current key = the key had
+  // changed, finish; otherwise it had not, drop the copies.
+  var NEXT = ':next';
+  var _ready = null;       // the check for a leftover copy, once per page
+  var _busy = null;        // a replacement under way: every other call waits
+  function eachKey(index) {
+    var out = [];
+    Object.keys(index || {}).forEach(function (t) { (Array.isArray(index[t]) ? index[t] : []).forEach(function (m) { out.push(keyOf(t, m.id)); }); });
+    return out;
+  }
+  function inOrder(list, fn) { return list.reduce(function (p, x) { return p.then(function () { return fn(x); }); }, Promise.resolve()); }
+  function settle(d) {
+    return d.I.get(INDEX_KEY + NEXT).then(function (env) {
+      if (!env) return null;
+      return d.V.decryptJSON(env, CTX).then(function (index) {
+        return inOrder(eachKey(index), function (k) {
+          return d.I.get(k + NEXT).then(function (e) { return e ? d.I.set(k, e).then(function () { return d.I.del(k + NEXT); }) : null; });
+        }).then(function () { return d.I.set(INDEX_KEY, env); }).then(function () { return d.I.del(INDEX_KEY + NEXT); });
+      }, function () { return drop(d); });
+    });
+  }
+  function drop(d) {
+    return loadIndex(d).then(function (index) {
+      return inOrder(index.__unreadable ? [] : eachKey(index), function (k) { return d.I.del(k + NEXT); });
+    }).then(function () { return d.I.del(INDEX_KEY + NEXT); });
+  }
+  function ready(d) {
+    if (_busy) return _busy.then(function () { return ready(d); });
+    if (!_ready) _ready = settle(d).catch(function () { _ready = null; });
+    return _ready;
+  }
+  function put(d, k, env) { return d.I.set(k, env).then(function (ok) { if (ok === false) throw new Error('read-only'); }); }
+  // Step 1, before handle.commit(). Rejects (and leaves nothing behind) when a
+  // copy cannot be written; the caller then keeps the old key.
+  function stageRekey(handle) {
+    var d = deps();
+    if (!d) return Promise.resolve(false);
+    return ready(d).then(function () {
+      var release; _busy = new Promise(function (r) { release = r; }); _busy.release = release;
+      return loadIndex(d);
+    }).then(function (index) {
+      if (index.__unreadable || !eachKey(index).length) return false;
+      return inOrder(eachKey(index), function (k) {
+        return d.I.get(k).then(function (env) {
+          if (!env) return null;
+          return d.V.decryptJSON(env, CTX).then(function (o) {
+            return handle.encryptJSON(o, CTX).then(function (e) { return put(d, k + NEXT, e); });
+          }, function () { return null; });   // already unreadable: stays as it is
+        });
+      }).then(function () { return handle.encryptJSON(index, CTX); })
+        .then(function (e) { return put(d, INDEX_KEY + NEXT, e); })
+        .then(function () { return true; });
+    }).catch(function (e) {
+      var undo = function () { throw e; };
+      return drop(d).then(undo, undo);
+    });
+  }
+  // Step 2, after the key changed or the replacement failed.
+  function finishRekey() {
+    var d = deps(), busy = _busy;
+    var done = function () { _busy = null; if (busy && busy.release) busy.release(); return true; };
+    if (!d) return Promise.resolve(done());
+    return settle(d).then(done, function () { _ready = null; done(); return false; });
+  }
+
   function list(txId) {
     var d = deps();
     if (!d) return Promise.resolve({ items: [], available: false });
-    return loadIndex(d).then(function (idx) {
+    return ready(d).then(function () { return loadIndex(d); }).then(function (idx) {
       return { items: (idx[txId] || []).slice(), available: true, unreadable: !!idx.__unreadable };
     });
   }
@@ -94,7 +162,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (bad) return Promise.reject(new Error(bad));
     var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     var meta = { id: id, name: String(file.name || 'document').slice(0, 120), type: file.type, size: file.size, addedAt: Date.now() };
-    return file.arrayBuffer()
+    return ready(d).then(function () { return file.arrayBuffer(); })
       .then(function (buf) { return d.V.encryptJSON({ meta: meta, data: b64(buf) }, CTX); })
       .then(function (env) { return d.I.set(keyOf(txId, id), env); })
       .then(function (ok) { if (ok === false) throw new Error('read-only'); return loadIndex(d); })
@@ -105,7 +173,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function open(txId, id) {
     var d = deps();
     if (!d) return Promise.reject(new Error('locked'));
-    return d.I.get(keyOf(txId, id)).then(function (env) {
+    return ready(d).then(function () { return d.I.get(keyOf(txId, id)); }).then(function (env) {
       if (!env) throw new Error('missing');
       return d.V.decryptJSON(env, CTX).then(function (o) { return new Blob([unb64(o.data)], { type: o.meta.type }); }, function () { throw new Error('unreadable'); });
     });
@@ -114,7 +182,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function remove(txId, id) {
     var d = deps();
     if (!d) return Promise.reject(new Error('locked'));
-    return d.I.del(keyOf(txId, id))
+    return ready(d).then(function () { return d.I.del(keyOf(txId, id)); })
       .then(function () { return loadIndex(d); })
       .then(function (idx) { return saveIndex(d, indexRemove(idx.__unreadable ? {} : idx, txId, id)); });
   }
@@ -180,7 +248,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       UIC.Button ? h(UIC.Button, { size: 'sm', loading: busy, 'data-testid': 'tx-attachment-add', onClick: function () { if (inputRef.current) inputRef.current.click(); } }, __('attAdd', 'Attach document…')) : null);
   }
 
-  var api = { MAX_BYTES: MAX_BYTES, TYPES: TYPES, INDEX_KEY: INDEX_KEY, validate: validate, b64: b64, unb64: unb64,
+  var api = { stageRekey: stageRekey, finishRekey: finishRekey, MAX_BYTES: MAX_BYTES, TYPES: TYPES, INDEX_KEY: INDEX_KEY, validate: validate, b64: b64, unb64: unb64,
     indexAdd: indexAdd, indexRemove: indexRemove, add: add, list: list, open: open, remove: remove, Panel: Panel };
   if (typeof window !== 'undefined') window.MaerminAttachments = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

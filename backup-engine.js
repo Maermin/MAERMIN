@@ -181,10 +181,12 @@
     var dst = opts.storage || defaultStore();
     if (!dst) throw new Error('bad-backup: no storage target');
     var restored = 0;
+    var Vs = !opts.storage && typeof window !== 'undefined' && window.MaerminStorage;
     Object.keys(backup.store).forEach(function (key) {
       if (KEYS.indexOf(key) === -1) return; // ignore unknown / legacy keys
       var val = backup.store[key];
       if (typeof val !== 'string') return;
+      if (Vs && Vs.releaseDamaged) Vs.releaseDamaged(key); // the backup replaces a record that cannot be read
       try { dst.setItem(key, val); restored++; } catch (e) { /* keep going */ }
     });
     // The restored data may be older than this device's schema: start the
