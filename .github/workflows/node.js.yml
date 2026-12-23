@@ -12,7 +12,9 @@ on:
 jobs:
   build:
 
-    runs-on: ubuntu-latest
+    # Fixed on purpose: ubuntu-latest is now 26.04, where playwright-core 1.56
+    # cannot install Chromium. Raise both together.
+    runs-on: ubuntu-24.04
 
     strategy:
       matrix:
