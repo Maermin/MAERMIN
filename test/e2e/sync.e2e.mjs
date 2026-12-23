@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+// ============================================================================
+// MAERMIN - sync between two devices in the real app (part of npm run test:e2e)
+// ----------------------------------------------------------------------------
+// Two browser profiles hold the same vault (the second one starts from the
+// first one's encrypted backup) and sync through a fake Worker in this process
+// (revisions and 409 like the real one). Checked is what the Node tests cannot
+// see: the open page, its forms and its messages.
+//
+// Needs CHROME_PATH or playwright-core's Chromium, like app.e2e.mjs.
+// ============================================================================
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join, extname, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+let passed = 0, failed = 0;
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.error('  ✗ ' + name + (detail !== undefined ? '  — ' + JSON.stringify(detail).slice(0, 1200) : '')); }
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const file = join(root, path === '/' ? 'index.html' : path);
+  try {
+    if (!file.startsWith(root)) throw new Error('outside');
+    const body = await readFile(file);
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' });
+    res.end(body);
+  } catch (e) { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = 'http://127.0.0.1:' + server.address().port;
+const LIBS = { 'react.production.min.js': 'react/umd/react.production.min.js', 'react-dom.production.min.js': 'react-dom/umd/react-dom.production.min.js', 'klinecharts.min.js': 'klinecharts/dist/umd/klinecharts.min.js' };
+const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+const PASSWORD = 'Made-Up-Horse-9!x', WORKER = 'https://fake-sync.workers.dev';
+const newWorker = () => ({ rev: 0, blob: null, puts: 0, putDelay: 0 });
+
+async function device(worker) {
+  const ctx = await browser.newContext({ viewport: { width: 1300, height: 860 }, locale: 'en-US', timezoneId: 'Europe/Berlin', serviceWorkers: 'block', reducedMotion: 'reduce' });
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' };
+  await ctx.route('**/*', async (route) => {
+    const req = route.request(), url = req.url();
+    if (url.startsWith(base)) return route.continue();
+    const lib = Object.keys(LIBS).find((k) => url.endsWith('/' + k));
+    if (lib) return route.fulfill({ path: join(root, 'node_modules', LIBS[lib]), headers: { ...headers, 'content-type': 'application/javascript' } });
+    if (!url.startsWith(WORKER) || !url.includes('action=sync')) return route.abort();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const b = JSON.parse(req.postData());
+    const answer = (status, body) => route.fulfill({ status, headers, body: JSON.stringify(body) }).catch(() => {});
+    if (b.op === 'get') return answer(200, worker.blob ? { rev: worker.rev, blob: worker.blob, protected: true } : { rev: 0, blob: null });
+    worker.puts++;
+    if (worker.putDelay) await wait(worker.putDelay);
+    if (b.baseRev !== worker.rev) return answer(409, { serverRev: worker.rev, blob: worker.blob });
+    worker.rev++; worker.blob = b.blob;
+    return answer(200, { rev: worker.rev });
+  });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  page.done = () => ctx.close();
+  return page;
+}
+async function unlock(page) {
+  await page.goto(base + '/index.html');
+  const pw = page.locator('input[type=password]').first();
+  await pw.waitFor({ timeout: 15000 });
+  await pw.fill(PASSWORD);
+  await page.locator('#auth-submit').click();
+  await page.locator('.mx-app main').waitFor({ timeout: 30000 });
+}
+async function create(page) {
+  await page.goto(base + '/index.html');
+  const pw = page.locator('input[type=password]');
+  await pw.nth(1).waitFor({ timeout: 15000 });
+  await pw.nth(0).fill(PASSWORD); await pw.nth(1).fill(PASSWORD);
+  await page.locator('#auth-submit').click();
+  await page.locator('#rc-code').waitFor({ timeout: 30000 });
+  await page.locator('#rc-saved').check();
+  await page.locator('#auth-submit').click();
+  await page.locator('.mx-app main').waitFor({ timeout: 30000 });
+}
+// Store data directly, save it, and open the app again on it.
+async function put(page, data) {
+  await page.evaluate(async (data) => {
+    localStorage.setItem('maermin_onboarded', '1');
+    for (const k in data) localStorage.setItem(k, typeof data[k] === 'string' ? data[k] : JSON.stringify(data[k]));
+    for (let i = 0; i < 100 && !(await window.MaerminStorage.flush()); i++) await new Promise((r) => setTimeout(r, 30));
+  }, data);
+  await unlock(page);
+}
+const T = (id, x) => ({ id: String(id), type: 'buy', category: 'stocks', symbol: 'S' + id, quantity: 1, price: 10, fees: 0, currency: 'EUR', date: '2026-01-02', portfolioId: 'default', ...x });
+const rows = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('transactions') || '[]').map((t) => t.id + (t.quantity !== 1 ? '(q' + t.quantity + ')' : '')).join(','));
+// A booking that goes through the app's own state, like one saved in the form.
+const book = (page, tx) => page.evaluate((tx) => window.MaerminTrash.restore(window.MaerminTrash.put('transaction', 'x', tx)), tx);
+const sync = (page) => page.evaluate(() => window.MaerminSync.sync());
+const syncedOnce = (page) => page.waitForFunction(() => window.MaerminSync.getState().lastSyncAt > 0, null, { timeout: 15000 });
+
+async function pair(data) {
+  const worker = newWorker();
+  const a = await device(worker);
+  await create(a);
+  await put(a, { ...data, maermin_sync_config: { provider: 'worker', endpoint: WORKER } });
+  await syncedOnce(a);
+  const backup = await a.evaluate(() => window.MaerminStorage.exportEncryptedBackup());
+  const b = await device(worker);
+  await b.goto(base + '/index.html');
+  await b.waitForFunction(() => !!window.MaerminStorage);
+  await b.evaluate((x) => window.MaerminStorage.importEncryptedBackup(x), backup);
+  await unlock(b);
+  await syncedOnce(b);
+  await wait(500);
+  return { a, b, worker, done: async () => { await a.done(); await b.done(); } };
+}
+// Device B deletes booking 2 and sets booking 1 to 50 pieces, then syncs.
+async function editOnB(b) {
+  const now = Date.now();
+  await put(b, { transactions: [T(1, { quantity: 50 }), T(3)], maermin_tx_meta: { deleted: { 2: now }, edited: { 1: now } } });
+  await sync(b);
+}
+
+try {
+  console.log('a form is open while the other device\'s changes arrive:');
+  let p = await pair({ transactions: [T(1), T(2), T(3)] });
+  await p.a.bringToFront();
+  await book(p.a, T(4));
+  await editOnB(p.b);
+  await p.a.keyboard.press('n');
+  const dialog = p.a.locator('[aria-labelledby="dlg-transaction"]');
+  await dialog.waitFor();
+  await p.a.locator('#tx-quantity').fill('123.45');
+  const rev = p.worker.rev;
+  await sync(p.a);
+  await wait(1500);
+  ok('the booking is uploaded', p.worker.rev > rev, p.worker.rev);
+  ok('the half-filled form keeps its values', (await dialog.count()) === 1 && (await p.a.locator('#tx-quantity').inputValue()) === '123.45');
+  await p.a.keyboard.press('Escape');
+  await p.a.locator('.is-confirm button').last().click(); // "Discard changes?"
+  await dialog.waitFor({ state: 'detached', timeout: 5000 });
+  await p.a.waitForFunction(() => !JSON.parse(localStorage.getItem('transactions')).some((t) => t.id === '2'), null, { timeout: 5000 }).catch(() => {});
+  ok('once it is closed the changes appear', (await rows(p.a)) === '1(q50),3,4', await rows(p.a));
+
+  console.log('a booking is saved while the sync uploads:');
+  await sync(p.b);
+  await put(p.b, { transactions: [T(1, { quantity: 50 }), T(4)], maermin_tx_meta: { deleted: { 2: Date.now(), 3: Date.now() }, edited: { 1: Date.now() } } });
+  await sync(p.b);
+  await book(p.a, T(5));
+  await wait(200);
+  p.worker.putDelay = 1200;
+  const running = sync(p.a);
+  await wait(500);
+  await book(p.a, T(6));
+  await running;
+  p.worker.putDelay = 0;
+  await wait(400);
+  ok('nothing deleted comes back and both bookings are kept', (await rows(p.a)) === '1(q50),4,5,6', await rows(p.a));
+  await sync(p.a); await wait(300); await sync(p.b); await wait(300);
+  ok('the other device ends with the same list', (await rows(p.b)) === '1(q50),4,5,6', await rows(p.b));
+
+  console.log('a list changed on both devices:');
+  const portfolio = (id, name) => ({ id, name });
+  await p.b.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'Main'), portfolio('b', 'From B')]);
+  await sync(p.b);
+  await p.a.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'Main'), portfolio('a', 'From A')]);
+  await sync(p.a);
+  const toast = p.a.getByText(/Changed on two devices since the last sync: Portfolios/);
+  await toast.first().waitFor({ timeout: 3000 }).catch(() => {});
+  ok('the app says so', (await toast.count()) > 0);
+  if (process.env.SHOTS) {
+    await p.a.screenshot({ path: join(process.env.SHOTS, 'conflict-desktop.png') });
+    await p.a.setViewportSize({ width: 390, height: 844 });
+    await p.a.screenshot({ path: join(process.env.SHOTS, 'conflict-phone.png') });
+  }
+  ok('no page errors', p.a.errors.length === 0 && p.b.errors.length === 0, [p.a.errors, p.b.errors]);
+  await p.done();
+} catch (e) { failed++; console.error('  ✗ ' + ((e && e.stack) || e)); }
+
+await browser.close();
+server.close();
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

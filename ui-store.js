@@ -114,6 +114,37 @@
   function panelOf(node) { return node.querySelector('[role="dialog"]') || node; }
   function focusPanel(node) { var p = panelOf(node); p.setAttribute('tabindex', '-1'); return focusEl(p); }
 
+  // ---- forms in progress ------------------------------------------------------
+  // Tells whether the user is filling something in, so that a background sync
+  // does not open the app again under their hands (sync-engine setApplyGate).
+  // A dialog counts from the first change in it until it closes; a field
+  // outside a dialog while it still holds text, up to FORM_IDLE_MS after the
+  // last change (a search box keeps its text for as long as the view is open).
+  var FORM_IDLE_MS = 5 * 60000;
+  var CHOICES = '[aria-pressed],[role="radio"],[role="switch"],[role="checkbox"]';
+  function createFormWatch() {
+    var touched = [];
+    function note(ev) {
+      var el = ev && ev.target;
+      if (!el || !el.closest) return;
+      var dialog = el.closest('[role="dialog"],[role="alertdialog"]');
+      if (ev.type === 'click' && !(dialog && el.closest(CHOICES))) return;
+      var node = dialog || el;
+      touched = touched.filter(function (f) { return f.node !== node; });
+      touched.push({ node: node, inDialog: !!dialog, at: Date.now() });
+    }
+    function busy(now) {
+      now = now || Date.now();
+      touched = touched.filter(function (f) {
+        if (!f.node.isConnected) return false;
+        return f.inDialog || (now - f.at < FORM_IDLE_MS && !!(f.node.value || f.node.isContentEditable));
+      });
+      return touched.length > 0;
+    }
+    function bind(doc) { ['input', 'change', 'drop', 'click'].forEach(function (type) { doc.addEventListener(type, note, true); }); }
+    return { note: note, busy: busy, bind: bind };
+  }
+
   // props: onClose, dismissable (default true; false = no Escape, no backdrop
   // close), focusField (default true; false = focus the panel even if the
   // dialog has a field), restoreFocus (() => element, used when the opener is
@@ -334,6 +365,7 @@
     overlays: overlays,
     openOverlay: openOverlay, closeOverlay: closeOverlay, toggleOverlay: toggleOverlay,
     isOverlayOpen: isOverlayOpen, anyOverlayOpen: anyOverlayOpen,
+    createFormWatch: createFormWatch,
     // modal dialogs
     Overlay: Overlay, dialogProps: dialogProps, trapTarget: trapTarget,
     confirm: confirm, answerConfirm: answerConfirm, confirmState: confirmState, ConfirmHost: ConfirmHost,

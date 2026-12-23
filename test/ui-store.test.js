@@ -108,6 +108,29 @@ const UI = require('../ui-store.js');
   const noTitle = UI.dialogProps(null, 'Search');
   ok('a dialog without a visible title gets aria-label', noTitle.role === 'dialog' && noTitle['aria-label'] === 'Search' && !('aria-labelledby' in noTitle));
 
+  // ---- forms in progress (background sync waits for them) ---------------------
+  console.log('ui-store forms in progress:');
+  const el = (o) => Object.assign({ isConnected: true, value: '', closest: () => null }, o);
+  const dlg = { isConnected: true };
+  const inDialog = (match) => el({ closest: (sel) => (sel.indexOf('dialog') > -1 ? dlg : match ? {} : null) });
+  let w = UI.createFormWatch();
+  ok('nothing touched: not busy', w.busy() === false);
+  w.note({ type: 'click', target: inDialog(false) });
+  ok('a plain button in a dialog is no input', w.busy() === false);
+  w.note({ type: 'input', target: inDialog(false) });
+  ok('a changed dialog is busy until it closes', w.busy() === true && w.busy(Date.now() + 3600e3) === true);
+  dlg.isConnected = false;
+  ok('closed: not busy', w.busy() === false);
+  dlg.isConnected = true;
+  w.note({ type: 'click', target: inDialog(true) });
+  ok('choosing an option in a dialog counts', w.busy() === true);
+  w = UI.createFormWatch();
+  const field = el({ value: 'abc' });
+  w.note({ type: 'input', target: field });
+  ok('a field with text outside a dialog is busy, but not forever', w.busy() === true && w.busy(Date.now() + 3600e3) === false);
+  w.note({ type: 'input', target: field }); field.value = '';
+  ok('an emptied field is not', w.busy() === false);
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 })();

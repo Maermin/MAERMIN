@@ -6226,7 +6226,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
     };
     const enableAtRest = () => { if (window.MaerminStorage && window.MaerminStorage.enableAtRest) window.MaerminStorage.enableAtRest().then(() => { addToast(__('atRestOn', 'Data encrypted at rest ✓'), 'success'); bump(); }, () => addToast(__('atRestFailed', 'Could not enable at-rest encryption'), 'error')); };
     const setLock = (min) => { if (A && A.setAutoLock) { A.setAutoLock(min * 60000); addToast(__('autoLockSet', 'Auto-lock set to {n} min', { n: min }), 'success'); bump(); } };
-    const runSync = () => { if (!S || !S.sync) return; setSyncBusy(true); S.sync().then((r) => { setSyncBusy(false); addToast(r && r.unchanged ? __('syncUpToDate', 'Already up to date') : __('syncDone', 'Synced ✓'), 'success'); bump(); }, (e) => { setSyncBusy(false); addToast(__('syncFailedMsg', 'Sync failed: {msg}', { msg: (e && e.message) || (t.error || 'Error') }), 'error'); bump(); }); };
+    const runSync = () => { if (!S || !S.sync) return; setSyncBusy(true); S.sync().then((r) => { setSyncBusy(false); addToast(r && r.waiting ? __('syncWaiting', 'Uploaded. Changes from the other device appear as soon as you close the open form.') : r && r.unchanged ? __('syncUpToDate', 'Already up to date') : __('syncDone', 'Synced ✓'), 'success'); bump(); }, (e) => { setSyncBusy(false); addToast(__('syncFailedMsg', 'Sync failed: {msg}', { msg: (e && e.message) || (t.error || 'Error') }), 'error'); bump(); }); };
     const doEnableSync = () => { if (!workerUrl) { addToast(__('syncNeedWorker', 'Add a Worker URL in API Settings first'), 'error'); return; } if (!S) return; S.configure({ provider: 'worker', endpoint: workerUrl }); if (S.enableAutoSync) S.enableAutoSync(); runSync(); };
     const syncOn = !!((S && S.isConfigured && S.isConfigured()) || (syncCfg && syncCfg.provider));
     // P5-5.6: connect a destination, stop syncing, allow a stored file again
@@ -6736,6 +6736,24 @@ function __maerminRender() {
   __maerminMounted = true;
   root.render(React.createElement(InvestmentTracker, { key: 'app-' + __maerminMountKey }));
 }
+// The app holds the data in memory and saves it in effects. Before a sync
+// rewrites the stored data this runs the effects that are still pending, and
+// afterwards the app opens again on the new data - both at once, so the old
+// list cannot be written back over the new one in between.
+function __maerminSettle() {
+  if (__maerminMounted) ReactDOM.flushSync(() => root.render(React.createElement(InvestmentTracker, { key: 'app-' + __maerminMountKey })));
+}
+// A list changed on two devices kept one side. Said when the page is visible:
+// many syncs run as the tab is left.
+function __maerminSyncConflicts(list) {
+  const S = window.MaerminSync;
+  const text = list && list.length && S.conflictText ? S.conflictText(list) : '';
+  if (!text) return;
+  const show = () => { if (window.MaerminUI) window.MaerminUI.add(text, 'warning', 30000); };
+  if (document.visibilityState !== 'hidden') { show(); return; }
+  const later = () => { if (document.visibilityState === 'hidden') return; document.removeEventListener('visibilitychange', later); show(); };
+  document.addEventListener('visibilitychange', later);
+}
 function __maerminUnmount() {
   if (!__maerminMounted) return;
   __maerminMounted = false;
@@ -6760,6 +6778,8 @@ function __maerminStartSync() {
     .then((r) => {
       if (r && r.ran && S.enableAutoSync) S.enableAutoSync();
       if (r && r.ran && !r.ok) console.warn('[sync] start-up sync', r.timedOut ? 'timed out' : 'failed: ' + r.error);
+      // a form is already open: the pulled data is stored once it closes
+      if (S.whenApplied) return S.whenApplied();
     })
     .catch(() => {})
     .then(() => { __maerminStartupSyncDone = true; });
@@ -6773,9 +6793,17 @@ function __maerminBindLifecycle() {
   try {
     if (window.MaerminSync && window.MaerminSync.onChange) {
       window.MaerminSync.onChange((ev) => {
-        const r = ev && ev.type === 'done' && ev.result;
-        if (r && __maerminMounted && r.appliedLocal) __maerminRender();
+        if (!ev) return;
+        if (ev.type === 'before-apply') __maerminSettle();
+        else if (ev.type === 'applied') { if (__maerminMounted && ev.changed) ReactDOM.flushSync(__maerminRender); }
+        else if (ev.type === 'done') __maerminSyncConflicts(ev.result && ev.result.conflicts);
+        else if (ev.type === 'conflicts') __maerminSyncConflicts(ev.conflicts);
       });
+      if (window.MaerminSync.setApplyGate && window.MaerminUI && window.MaerminUI.createFormWatch) {
+        const forms = window.MaerminUI.createFormWatch();
+        forms.bind(document);
+        window.MaerminSync.setApplyGate(() => !__maerminMounted || !forms.busy());
+      }
     }
   } catch (e) {}
 }

@@ -66,7 +66,7 @@ wait for the next load.
 | `migrations.js` | `MaerminMigrations` | Versioned, idempotent localStorage migrations |
 | `goal-path.js` | `MaerminGoalPath` | Saving goals (P5-5.7): `linkedValue` (portfolio or tag), `fv` / `requiredMonthly`, `glidePath`, `status` (ahead / on track / behind), `equityGlide` and `riskShare`; used by the Goals card in `investment-views.js` |
 | `sync-transports.js` | `MaerminSyncTransports` | Serverless sync destinations (P5-5.6): `FileTransport` (File System Access) and `WebDavTransport` (ETag-conditional writes) over one `maermin-sync.json` record with the Worker's write MAC, checked on every read; the destination picker `Panel` |
-| `sync-engine.js` | `MaerminSync` | Opt-in encrypted sync: snapshot of the encrypted data keys minus device-local ones, three-way merge, write key + MAC per put; a remote snapshot may only set those same keys (`syncableKey`; vault meta, Worker URL and local keys are dropped and reported by `lastDropped`) |
+| `sync-engine.js` | `MaerminSync` | Opt-in encrypted sync: snapshot of the encrypted data keys minus device-local ones, three-way merge, write key + MAC per put; a remote snapshot may only set those same keys (`syncableKey`; vault meta, Worker URL and local keys are dropped and reported by `lastDropped`). The result is stored here once, after the upload, in one step: merged with the data of that moment (`rebase`), only keys that differ, and the app opens again only if one did (`before-apply` / `applied` events). While a form is being filled in (`setApplyGate`, `MaerminUI.createFormWatch`) that step waits. A list changed on two devices keeps one side and the app names it (`conflictText`) |
 | `premigration-backup.js` | `MaerminPreMigration` | Encrypted copy of the data before a pending migration (one IndexedDB record `maermin_premigration_backup`, vault key, not synced, not in the backup); restore / delete in Settings → Trash |
 
 **Content-Security-Policy** (meta tag in `index.html`, the same list in `build.mjs`, `test/csp.test.js` keeps them
@@ -459,6 +459,9 @@ they add no `SENSITIVE_KEYS` and need no migration.
   every view of the rail, Tax Report + PDF export, upgrade migration. Needs a built
   `dist/` and a Chromium (`npx playwright-core install chromium`, or
   `CHROME_PATH`); offline-safe (React from `node_modules`, `JSPDF_DIR` for jsPDF).
+- `test/e2e/sync.e2e.mjs` (part of `test:e2e`) syncs two browser profiles with
+  the same vault through a fake Worker: open forms, edits during an upload,
+  conflict message
 - `npm run bench:motion` — `test/e2e/motion.bench.mjs` measures animation
   smoothness of `dist/` (frame intervals, jank %, long tasks, style/layout/
   paint/raster time) for idle, hover, navigation, palette and scroll;

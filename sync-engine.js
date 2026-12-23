@@ -17,6 +17,12 @@
 // use last-write-wins by blob timestamp) and re-push. A conflict report is
 // surfaced for the UI.
 //
+// Local data is written once, after the upload, in one step: the result is
+// merged with what is stored at that moment (rebase), only keys that differ are
+// written, and the 'applied' event lets the app read the new data before
+// anything else can run. While a form is being filled in (setApplyGate) that
+// step waits.
+//
 // Transports are pluggable; network is injected (fetchImpl)
 // so the core is fully unit-testable in Node. UI stays in the views.
 // ============================================================================
@@ -288,19 +294,23 @@
   function trackTxChanges(prevMap, nextTxs, meta, now) {
     now = now || Date.now();
     meta = parseTxMeta(meta);
+    // Newer than every stamp this device knows for the booking: with a clock
+    // that is behind, an edit made here would lose against an older one from
+    // another device.
+    function stamp(id) { return Math.max(now, (meta.edited[id] || 0) + 1, (meta.deleted[id] || 0) + 1); }
     var map = {}, changed = false;
     (nextTxs || []).forEach(function (tx) {
       if (!tx || tx.id == null) return;
       var id = String(tx.id), json = JSON.stringify(tx);
       map[id] = json;
-      if (prevMap && prevMap[id] !== undefined && prevMap[id] !== json) { meta.edited[id] = now; changed = true; }
+      if (prevMap && prevMap[id] !== undefined && prevMap[id] !== json) { meta.edited[id] = stamp(id); changed = true; }
       // Re-added / restored: drop the tombstone and stamp an edit newer than it,
       // so another device's copy of the tombstone cannot delete it again.
-      if (meta.deleted[id] !== undefined) { delete meta.deleted[id]; meta.edited[id] = now; changed = true; }
+      if (meta.deleted[id] !== undefined) { meta.edited[id] = stamp(id); delete meta.deleted[id]; changed = true; }
     });
     if (prevMap) {
       Object.keys(prevMap).forEach(function (id) {
-        if (map[id] === undefined) { meta.deleted[id] = now; delete meta.edited[id]; changed = true; }
+        if (map[id] === undefined) { meta.deleted[id] = stamp(id); delete meta.edited[id]; changed = true; }
       });
     }
     return { meta: pruneTxMeta(meta, now), map: map, changed: changed };
@@ -391,19 +401,93 @@
 
   // Apply a snapshot's data back into storage (and live localStorage so the app
   // picks it up). Writes go through the (possibly encrypting) storage shim.
-  var _appliedLocal = false; // set when a sync run rewrote local data
+  // Only keys that differ are written. Returns true when something the app shows
+  // changed (the change log is bookkeeping: the app reads it when it needs it).
   function applySnapshot(snapshot) {
-    _appliedLocal = true;
     var data = (snapshot && snapshot.data) || {};
-    var dropped = [];
+    var dropped = [], wrote = false, shown = false;
     Object.keys(data).forEach(function (k) {
       if (!syncableKey(k)) { dropped.push(k); return; }
+      if (lsGet(k) === String(data[k])) return;
       // the synced copy replaces a record that cannot be read here
       if (Storage && Storage.releaseDamaged) Storage.releaseDamaged(k);
-      try { localStorage.setItem(k, data[k]); } catch (e) {}
+      lsSet(k, data[k]);
+      wrote = true;
+      if (k !== TX_META_KEY) shown = true;
     });
     if (dropped.length) _lastDropped = dropped;
-    if (Storage && Storage.flush) Storage.flush();
+    if (wrote && Storage && Storage.flush) Storage.flush();
+    return shown;
+  }
+
+  // The data to store when a sync that started from `from` ends with `target`
+  // and this device went on working meanwhile (`cur`): a key not touched here
+  // takes the synced value, a key only touched here keeps its own, and changes
+  // on both sides are merged like in mergeSnapshots (bookings united with the
+  // change log; other keys keep the value just entered here).
+  function rebase(cur, from, target) {
+    var out = {}, conflicts = [];
+    Object.keys(target).forEach(function (k) {
+      if (!syncableKey(k)) return;
+      var c = cur[k], f = from[k], t = target[k];
+      if (c === f || c === t) out[k] = t;
+      else if (t === f) { if (c !== undefined) out[k] = c; }
+      else if (c === undefined) out[k] = t;
+      else if (k === TX_META_KEY) out[k] = JSON.stringify(mergeTxMeta(c, t));
+      else if (k === 'transactions') out[k] = unionTransactions(c, t, cur[TX_META_KEY], target[TX_META_KEY]).str;
+      else { out[k] = c; conflicts.push({ key: k, resolution: 'local', conflict: true }); }
+    });
+    return { data: out, conflicts: conflicts };
+  }
+  function sameData(a, b) {
+    var ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every(function (k) { return a[k] === b[k]; });
+  }
+
+  // ---- what a conflict cost --------------------------------------------------
+  // A key changed on both devices keeps one side; the other side's change is
+  // gone. Named here are the keys a user fills in. Caches, daily snapshots and
+  // balances that refresh by themselves are left out.
+  function conflictName(key) {
+    switch (key) {
+      case 'maermin_portfolios': return __('scPortfolios', 'Portfolios');
+      case 'maermin_networth_accounts': return __('scAccounts', 'Accounts');
+      case 'maermin_real_assets': return __('scRealAssets', 'Real assets');
+      case 'maermin_savings_plans': return __('scPlans', 'Savings plans');
+      case 'investmentGoals': return __('scGoals', 'Goals');
+      case 'maermin_watchlist': return __('scWatchlist', 'Watchlist');
+      case 'maermin_alerts': case 'maermin_rules': return __('scAlerts', 'Alerts and rules');
+      case 'maermin_notes': case 'maermin_journal': return __('scNotes', 'Notes and journal');
+      case 'maermin_targets': case 'maermin_rebalance_targets': case 'maermin_rebalance_prefs': return __('scTargets', 'Target allocation');
+      case 'maermin_tags': case 'maermin_custom_categories': case 'maermin_taxonomies': return __('scTags', 'Tags and categories');
+      case 'maermin_budget': return __('scBudget', 'Budget');
+      case 'maermin_equity': case 'maermin_income': return __('scEquity', 'Employee equity');
+      case 'maermin_bonds': return __('scBonds', 'Bond details');
+      case 'maermin_corporate_actions': case 'maermin_corporate_events': return __('scCorporate', 'Corporate actions');
+      case 'maermin_fund_types': case 'maermin_vap_records': case 'maermin_kirchensteuer': case 'maermin_tax_overrides':
+      case 'maermin_loss_carry': case 'maermin_tax_certs': case 'maermin_at_funds': case 'maermin_ch_settings':
+      case 'maermin_us_retirement': case 'maermin_fsa': case 'maermin_tax_owner': return __('scTax', 'Tax details');
+      case 'maermin_chart_drawings': return __('scDrawings', 'Chart drawings');
+      case 'apiKeys': return __('scKeys', 'API keys');
+      default: return null;
+    }
+  }
+  function lostChanges(conflicts) {
+    return (conflicts || []).filter(function (c) { return c && c.conflict && conflictName(c.key); });
+  }
+  // One sentence per side that was kept, or '' when nothing was lost.
+  function conflictText(conflicts) {
+    var lost = lostChanges(conflicts);
+    function names(side) {
+      var out = [];
+      lost.forEach(function (c) { var n = conflictName(c.key); if (c.resolution === side && out.indexOf(n) < 0) out.push(n); });
+      return out.join(', ');
+    }
+    var local = names('local'), remote = names('remote');
+    return [
+      local ? __('scKeptLocal', 'Changed on two devices since the last sync: {what}. This device\'s version was kept. Check whether something you entered on the other device is missing.', { what: local }) : '',
+      remote ? __('scKeptRemote', 'Changed on two devices since the last sync: {what}. The other device\'s version was kept. Check whether something you entered here is missing.', { what: remote }) : ''
+    ].filter(Boolean).join(' ');
   }
 
   // ---- transports ----------------------------------------------------------
@@ -528,66 +612,120 @@
   function isConfigured() { return !!_transport; }
   function getConfig() { try { return JSON.parse(lsGet(CONFIG_KEY) || 'null'); } catch (e) { return null; } }
 
-  // Full sync: pull remote → merge with local → push merged. Rev-safe.
+  // ---- writing the result back ----------------------------------------------
+  // `_waiting` holds a finished sync whose result is not stored here yet
+  // because a form is open. The sync state is not advanced before it is stored,
+  // so a tab closed (or a vault locked) in between just merges again.
+  var _gate = null, _waiting = null, _storing = false, _gateTimer = null, _appliedWaiters = [];
+  var GATE_MS = 1000;
+  // fn() returns false while local data must not be rewritten.
+  function setApplyGate(fn) { _gate = typeof fn === 'function' ? fn : null; }
+  function gateOpen() { try { return !_gate || _gate() !== false; } catch (e) { return true; } }
+  function settleWaiters() { var w = _appliedWaiters; _appliedWaiters = []; w.forEach(function (f) { f(); }); }
+  // Resolves when no result is waiting to be stored.
+  function whenApplied() { return _waiting || _storing ? new Promise(function (res) { _appliedWaiters.push(res); }) : Promise.resolve(); }
+  function pollGate() {
+    if (_gateTimer) return;
+    _gateTimer = setTimeout(function () { _gateTimer = null; applyWaiting(); }, GATE_MS);
+    if (_gateTimer && _gateTimer.unref) _gateTimer.unref();
+  }
+  function dropWaiting() { _waiting = null; settleWaiters(); }
+  function applyWaiting() {
+    if (!_waiting) return false;
+    if (!Vault || !Vault.isUnlocked()) { dropWaiting(); return false; }
+    if (!gateOpen()) { pollGate(); return false; }
+    var w = _waiting; _waiting = null;
+    var again = _again; _again = false;
+    _syncing = _storing = true;
+    store(w).then(function (r) {
+      if (r.conflicts.length) emit({ type: 'conflicts', conflicts: r.conflicts });
+      return again || !r.settled;
+    }, function () { return true; }).then(function (more) {
+      _syncing = _storing = false;
+      settleWaiters();
+      if (more || _again) { _again = false; scheduleSync(); }
+    });
+    return true;
+  }
+  // The listeners of 'before-apply' write what the open page still holds; the
+  // listeners of 'applied' read the new data. Nothing else runs in between.
+  // Would storing the result change something the app shows? If not, there is no
+  // reason to wait for an open form.
+  function showsChange(w) {
+    var data = rebase(buildSnapshot().data, w.from.data, w.target.data).data;
+    return Object.keys(data).some(function (k) { return k !== TX_META_KEY && lsGet(k) !== String(data[k]); });
+  }
+  function apply(w) {
+    var merge = function () { return rebase(buildSnapshot().data, w.from.data, w.target.data); };
+    var r = merge();
+    if (Object.keys(r.data).some(function (k) { return lsGet(k) !== r.data[k]; })) {
+      emit({ type: 'before-apply' });
+      r = merge();
+    }
+    var changed = applySnapshot({ data: r.data });
+    var now = buildSnapshot();
+    // Equal to the synced state? A key order of its own must not look like an edit.
+    var settled = Object.keys(now.data).every(function (k) { return now.data[k] === w.target.data[k]; });
+    emit({ type: 'applied', changed: changed });
+    return { changed: changed, conflicts: r.conflicts, settled: settled, hash: snapshotHash(settled ? now : w.target) };
+  }
+  function store(w) {
+    var a = apply(w);
+    return saved().then(function (ok) {
+      // Not on disk yet (or another destination was set up): the next sync
+      // merges again instead of taking old data for an edit.
+      if (ok && _transport === w.transport) {
+        saveBase(keyHashes(w.target));
+        var st = loadState();
+        st.rev = w.rev; st.lastHash = a.hash; st.lastSyncAt = Date.now();
+        saveState(st);
+      }
+      return a;
+    });
+  }
+  // Resolves true once the data written so far is on disk.
+  function saved(tries) {
+    if (!Storage || !Storage.flush || !Storage.isEnabled || !Storage.isEnabled()) return Promise.resolve(true);
+    return Storage.flush().then(function (ok) {
+      if (ok) return true;
+      if ((tries || 0) >= 20 || !Vault.isUnlocked()) return false;
+      return new Promise(function (r) { setTimeout(r, 50); }).then(function () { return saved((tries || 0) + 1); });
+    });
+  }
+
+  // Full sync: pull remote → merge with local → push merged → store it here.
   function sync() {
     if (!_transport) return Promise.reject(new Error('not-configured'));
     if (!Vault || !Vault.isUnlocked()) return Promise.reject(new Error('locked'));
-    if (_syncing) { _again = true; return Promise.resolve({ skipped: true }); }
+    if (_waiting) applyWaiting();
+    if (_syncing || _waiting) { _again = true; return Promise.resolve({ skipped: true, waiting: !!_waiting }); }
     _syncing = true; _again = false;
-    _appliedLocal = false;
     emit({ type: 'start' });
 
-    var state = loadState();
-    var localSnap = buildSnapshot();
-    try { seedBase(localSnap, state); } catch (e) { /* best effort */ }
+    var transport = _transport;
+    try { seedBase(buildSnapshot(), loadState()); } catch (e) { /* best effort */ }
 
     return accountId().then(function (account) {
-      return _transport.get(account).then(function (remote) {
-        var pipeline;
-        if (!remote) {
-          // First push — nothing remote yet. Register the write-auth key (TOFU)
-          // so this account is protected from creation onward. The server has
-          // no record, so its revision is 0 - also for a device that synced
-          // before (a new Worker / KV namespace): pushing our own old revision
-          // got a 409 without data and failed for good.
-          pipeline = pushSnapshot(account, 0, localSnap, [], true);
-        } else {
-          return decryptBlob(remote.blob).then(function (remoteSnap) {
-            // Read the local data again: it may have changed while the request
-            // was under way. From here to applySnapshot nothing waits.
-            localSnap = buildSnapshot();
-            var localHash = snapshotHash(localSnap);
-            var remoteHash = snapshotHash(remoteSnap);
-            if (localHash === remoteHash) {
-              // identical content — just align rev locally, no write.
-              state.rev = remote.rev; state.lastHash = localHash; state.lastSyncAt = Date.now();
-              saveBase(keyHashes(localSnap));
-              saveState(state);
-              return { ok: true, unchanged: true, rev: remote.rev };
-            }
-            if (state.lastHash && localHash === state.lastHash) {
-              // No local edits since the last sync: take the remote state as-is
-              // (propagates edits AND deletions made on other devices).
-              applySnapshot(remoteSnap);
-              state.rev = remote.rev; state.lastHash = remoteHash; state.lastSyncAt = Date.now();
-              saveBase(keyHashes(remoteSnap));
-              saveState(state);
-              return { ok: true, pulled: true, rev: remote.rev };
-            }
-            var m = mergeSnapshots(localSnap, remoteSnap, loadBase());
-            applySnapshot(m.merged);
-            // H-2: an account created before write-auth (protected === false;
-            // an older Worker does not say) is claimed with this write.
-            return pushSnapshot(account, remote.rev, m.merged, m.conflicts, remote.protected === false);
-          });
-        }
-        return pipeline;
+      return transport.get(account).then(function (remote) {
+        return remote ? withRemote(transport, account, remote, false) : firstPush(transport, account, 0, false);
+      });
+    }).then(function (done) {
+      var result = done.result;
+      if (!Vault.isUnlocked()) throw new Error('locked');
+      if (!gateOpen() && showsChange(done)) {
+        _waiting = done; pollGate();
+        result.waiting = true; result.appliedLocal = false;
+        return result;
+      }
+      return store(done).then(function (a) {
+        result.appliedLocal = a.changed;
+        if (a.conflicts.length) result.conflicts = (result.conflicts || []).concat(a.conflicts);
+        return result;
       });
     }).then(function (result) {
-      if (result && typeof result === 'object') result.appliedLocal = _appliedLocal;
       setLastError(null);
       _syncing = false; emit({ type: 'done', result: result });
-      if (_again) { _again = false; scheduleSync(); }
+      if (_again && !_waiting) { _again = false; scheduleSync(); }
       return result;
     }).catch(function (e) {
       // Remember the failure so the UI can show it - background syncs used to
@@ -595,6 +733,74 @@
       setLastError(e);
       _syncing = false; emit({ type: 'error', error: e });
       throw e;
+    });
+  }
+
+  // Nothing at the destination yet. Register the write-auth key (TOFU) so the
+  // account is protected from creation onward. The server has no record, so its
+  // revision is 0 - also for a device that synced before (a new Worker / KV
+  // namespace): pushing our own old revision got a 409 without data and failed
+  // for good.
+  function firstPush(transport, account, baseRev, retried) {
+    var local = buildSnapshot();
+    return put(transport, account, baseRev, local, true).then(function (r) {
+      if (r.conflict) {
+        if (retried) throw new Error('sync-conflict');
+        // the record vanished between our get and put, or another device was first
+        return r.blob ? withRemote(transport, account, { rev: r.serverRev, blob: r.blob }, true) : firstPush(transport, account, r.serverRev || 0, true);
+      }
+      return { transport: transport, from: local, target: local, rev: r.rev, result: { ok: true, rev: r.rev, conflicts: [], retried: retried || undefined } };
+    });
+  }
+
+  function withRemote(transport, account, remote, retried) {
+    return decryptBlob(remote.blob).then(function (remoteSnap) {
+      // The local data as it is now, after the request.
+      var local = buildSnapshot(), state = loadState();
+      var remoteData = remoteSnap.data || {};
+      var end = function (target, rev, result) {
+        result.ok = true; result.rev = rev;
+        if (retried) result.retried = true;
+        return { transport: transport, from: local, target: target, rev: rev, result: result };
+      };
+      if (sameData(local.data, remoteData)) return end(remoteSnap, remote.rev, { unchanged: true });
+      // No local edits since the last sync: take the remote state as-is
+      // (propagates edits AND deletions made on other devices).
+      if (state.lastHash && snapshotHash(local) === state.lastHash) return end(remoteSnap, remote.rev, { pulled: true });
+      // The local side was read just now, so it counts as the newer one - also
+      // on a device whose clock is behind.
+      local.updatedAt = Math.max(local.updatedAt, (remoteSnap.updatedAt || 0) + 1);
+      var m = mergeSnapshots(local, remoteSnap, loadBase());
+      // The other device has all of it already. H-2: an account created before
+      // write-auth (protected === false; an older Worker does not say) is
+      // claimed with a write all the same.
+      if (sameData(m.merged.data, remoteData) && remote.protected !== false) return end(remoteSnap, remote.rev, { pulled: true, conflicts: m.conflicts });
+      return put(transport, account, remote.rev, m.merged, remote.protected === false).then(function (r) {
+        if (r.conflict) {
+          // Another device wrote between our get and put - merge again and retry
+          // once. A third device was faster again: nothing was uploaded, and the
+          // sync state stays as it was, so the next sync merges again.
+          if (retried) throw new Error('sync-conflict');
+          return r.blob ? withRemote(transport, account, { rev: r.serverRev, blob: r.blob }, true) : firstPush(transport, account, r.serverRev || 0, true);
+        }
+        return end(m.merged, r.rev, { conflicts: m.conflicts });
+      }).catch(function (e) {
+        // Not uploaded, but the other device's changes are here: show them.
+        if (!e.shown && Vault.isUnlocked() && gateOpen()) { e.shown = true; apply({ from: local, target: m.merged }); }
+        throw e;
+      });
+    });
+  }
+
+  function put(transport, account, baseRev, snapshot, register) {
+    return encryptSnapshot(snapshot).then(function (blob) {
+      return buildAuth(account, baseRev, blob, !!register).then(function (auth) {
+        return transport.put(account, baseRev, blob, auth).then(function (r) {
+          if (!r) throw new Error('sync-conflict');
+          if (r.unauthorized) throw new Error('sync-unauthorized');
+          return r;
+        });
+      });
     });
   }
 
@@ -667,52 +873,6 @@
     return Promise.race([run, timeout]).then(function (r) { if (timer) clearTimeout(timer); return r; });
   }
 
-  function pushSnapshot(account, baseRev, snapshot, conflicts, register, retried) {
-    return encryptSnapshot(snapshot).then(function (blob) {
-      return buildAuth(account, baseRev, blob, !!register).then(function (auth) {
-        return _transport.put(account, baseRev, blob, auth).then(function (r) {
-          if (r && r.conflict && !r.blob) {
-            // The record vanished between our get and put: nothing to merge,
-            // upload ours as a first push against the server's revision (once).
-            if (retried) throw new Error('sync-conflict');
-            return pushSnapshot(account, r.serverRev || 0, snapshot, conflicts, true, true);
-          }
-          if (r && r.conflict) {
-            // Another device wrote between our get and put — merge again and retry once.
-            return decryptBlob(r.blob).then(function (serverSnap) {
-              // the current local data, not the copy from before the upload
-              var m = mergeSnapshots(buildSnapshot(), serverSnap, loadBase());
-              applySnapshot(m.merged);
-              return encryptSnapshot(m.merged).then(function (blob2) {
-                // Retry against the server's rev — the account already exists, so
-                // prove possession with a MAC (no key registration this time).
-                return buildAuth(account, r.serverRev, blob2, false).then(function (auth2) {
-                  return _transport.put(account, r.serverRev, blob2, auth2).then(function (r2) {
-                    if (r2 && r2.unauthorized) throw new Error('sync-unauthorized');
-                    // A third device was faster again: nothing was uploaded. The
-                    // sync state stays as it was, so the next sync merges again.
-                    if (!r2 || r2.conflict) throw new Error('sync-conflict');
-                    var st = loadState();
-                    st.rev = r2.rev; st.lastHash = snapshotHash(m.merged); st.lastSyncAt = Date.now();
-                    saveBase(keyHashes(m.merged));
-                    saveState(st);
-                    return { ok: true, rev: r2.rev, conflicts: conflicts.concat(m.conflicts), retried: true };
-                  });
-                });
-              });
-            });
-          }
-          if (r && r.unauthorized) throw new Error('sync-unauthorized');
-          var state = loadState();
-          state.rev = r.rev; state.lastHash = snapshotHash(snapshot); state.lastSyncAt = Date.now();
-          saveBase(keyHashes(snapshot));
-          saveState(state);
-          return { ok: true, rev: r.rev, conflicts: conflicts };
-        });
-      });
-    });
-  }
-
   function hasLocalChanges() {
     var state = loadState();
     return snapshotHash(buildSnapshot()) !== state.lastHash;
@@ -744,6 +904,8 @@
     return schedule;
   }
 
+  if (Vault && typeof Vault.onLock === 'function') Vault.onLock(dropWaiting);
+
   var api = {
     // config
     configure: configure, isConfigured: isConfigured, getConfig: getConfig, disconnect: disconnect, rearm: rearm, verifyMac: verifyMac,
@@ -754,6 +916,9 @@
     accountId: accountId, enableAutoSync: enableAutoSync, onChange: onChange,
     retireAccount: retireAccount, startOverAfterRotation: startOverAfterRotation,
     syncOnStart: syncOnStart, scheduleSync: scheduleSync, statusOf: statusOf,
+    // storing a result while the app is in use
+    setApplyGate: setApplyGate, applyWaiting: applyWaiting, whenApplied: whenApplied, dropWaiting: dropWaiting,
+    lostChanges: lostChanges, conflictText: conflictText,
     // pure core (tested)
     applySnapshot: applySnapshot, syncableKey: syncableKey, lastDropped: function () { return _lastDropped.slice(); },
     buildSnapshot: buildSnapshot, snapshotHash: snapshotHash, mergeSnapshots: mergeSnapshots, keyHashes: keyHashes, seedBase: seedBase, LEGACY_SYNC_KEYS: LEGACY_SYNC_KEYS,
