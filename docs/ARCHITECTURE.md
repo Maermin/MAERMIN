@@ -165,7 +165,7 @@ conversion happens only at format time (`formatPrice`).
 | `projection.js` | `MaerminProjection` | Multi-scenario wealth projection |
 | `recurring.js` | `MaerminRecurring` | Recurring liabilities (loans/mortgages) |
 | `portfolio-analytics.js` | `MaerminAnalytics` | Pure quant fed return series: benchmarks (α/β/Tracking Error/Information Ratio/R²), simulator (future value/FIRE/withdrawal), risk (max drawdown/rolling vol/Fama-French OLS). Monte Carlo is `monte-carlo-engine.js` only |
-| `close-history.js` | `MaerminCloseHistory` | Daily closes per holding back to its first trade: `need` → `plan` (full range or tail, at most every 6 h) → `sync` with an injectable `fetch` (Worker `yf` for stocks, commodities and crypto as Yahoo USD pairs, CoinGecko only as the crypto fallback; CS2 skins have no daily history) → compact store in the quote currency at `maermin_close_history` (sensitive, in the backup, excluded from sync). Also the one table of Yahoo symbol mappings shared with the live price refresh, and `noListing`: symbols Yahoo has no listing for, remembered for the session so the price refresh, the history chart and the metadata fetches stop re-probing them |
+| `close-history.js` | `MaerminCloseHistory` | Daily closes per holding back to its first trade (funds under German tax: back to 1 January of that year, for the Vorabpauschale): `need` → `plan` (full range or tail, at most every 6 h) → `sync` with an injectable `fetch` (Worker `yf` for stocks, commodities and crypto as Yahoo USD pairs, CoinGecko only as the crypto fallback; CS2 skins have no daily history) → compact store in the quote currency at `maermin_close_history` (sensitive, in the backup, excluded from sync). Also the one table of Yahoo symbol mappings shared with the live price refresh, and `noListing`: symbols Yahoo has no listing for, remembered for the session so the price refresh, the history chart and the metadata fetches stop re-probing them |
 | `value-path.js` | `MaerminValuePath` | Daily value path from transactions × EUR closes: chain-linked true TWR (held-yesterday link × trade/payout link), split-adjusted quantities, coverage report (missing / carried holdings); `fromValues` chain-links recorded snapshots (fallback); `index` = flow-neutral series for the analytics; `alignedCloses` = per-holding closes on one date grid. In `renderer.js` (`dailyAnalytics`): the risk view takes the per-holding grid only when every open holding has closes, else the flow-neutral `index`; the correlation matrix takes the grid of the holdings that have closes (labelled as partial); FX attribution and the DCA comparison take each holding's own closes |
 | `return-figures.js` | `MaerminReturnFigures` | The return figures of the Overview's "Returns" section and Analysis → Returns from one place (P5-1.5): XIRR (clearing-aware per portfolio), TWR from the caller's value path, realised FIFO gains, dividends gross/net, taxes (withholding + tax bookings − refunds), fees (trade + fee bookings − refunds), purchases, proceeds, net return |
 | `value-attribution.js` | `MaerminValueAttribution` | Profit by source (P5-2.1): splits end value − start value of a period into money in/out, dividends & interest, realized gains (FIFO ledger, before fees), change in unrealized gains, currency effect, fees, taxes and a residual that the data cannot explain; the measured book follows the value path (same closes, live quotes, recorded splits, clearing cash). `Panel` = the card in Analysis → Returns with 1M/3M/YTD/1Y/Max. Pure, no storage |
@@ -298,10 +298,13 @@ duplicated there because the advisor already covers those dimensions.
 **German fund taxation** (`german-tax-view.js` → `MaerminGermanTaxView.Panel`) folds
 into the **Tax** view when the jurisdiction is Germany (no new tab): fund-type
 classification per position (Teilfreistellung), a Vorabpauschale worksheet per
-accumulating fund and tax year (values prefilled from the local price history at the
-year boundaries via the pure `priceAt`/`qtyAt`/`prefillRow` helpers, everything
-editable), Basiszins and church-tax settings, and the integrated ordered computation
-from `MaerminTaxReport.build` (`summary.germanDetail`, also exported to PDF/Excel).
+accumulating fund and tax year, also for funds sold since and for years without
+bookings (`worksheetFunds`, `taxYears`); values are prefilled from the daily closes and
+the local price history at the year boundaries (`withCloses`, `prefillRow`; a price more
+than 14 days from the boundary is not used), everything editable). The Basiszins comes
+from `GermanTax.basiszinsInfo`, which has no rate for a
+year the BMF has not published. Basiszins and church-tax settings and the integrated ordered computation
+from `MaerminTaxReport.build` (`summary.germanDetail`, also exported to PDF/Excel) complete the panel.
 Saved Vorabpauschalen credit later sales of the same fund. All stored inputs
 (`maermin_fund_types`, `maermin_vap_records`, `maermin_kirchensteuer`) are registered
 in `SENSITIVE_KEYS` (the type map reveals held symbols, records hold EUR amounts, the

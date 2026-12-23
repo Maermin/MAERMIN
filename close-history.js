@@ -257,7 +257,10 @@
   // ---- what is needed ------------------------------------------------------
   // Every holding that was ever bought or sold and has a history source:
   // { key: { key, category, symbol, first: 'YYYY-MM-DD' } }
-  function need(transactions) {
+  // opts.yearStart(category, symbol, name) true: the series starts on 1 January
+  // of the first trade's year (funds: the Vorabpauschale needs that price).
+  function need(transactions, opts) {
+    var yearStart = opts && opts.yearStart;
     var out = {};
     (transactions || []).forEach(function (tx) {
       if (!tx || (tx.type !== 'buy' && tx.type !== 'sell')) return;
@@ -265,6 +268,7 @@
       var sym = String(tx.symbol || tx.name || '').trim();
       var d = ymd(tx.date);
       if (!CATEGORIES[cat] || !sym || !d) return;
+      if (yearStart && yearStart(cat, sym.toUpperCase(), tx.symbolName || tx.name || '')) d = d.slice(0, 4) + '-01-01';
       var k = keyOf(cat, sym);
       if (!out[k]) out[k] = { key: k, category: cat, symbol: sym, first: d };
       else if (d < out[k].first) out[k].first = d;
@@ -400,7 +404,7 @@
     var store = normalize(opts.store || empty());
     var result = { store: store, changed: false, fetched: [], failed: [], skipped: [] };
     if (!o.fetch) return Promise.resolve(result);
-    var jobs = plan(need(opts.transactions), store, now);
+    var jobs = plan(need(opts.transactions, { yearStart: opts.yearStart }), store, now);
     // Crypto goes through the Worker: Yahoo when the coin has a Yahoo pair,
     // else CoinGecko via the Worker's ?action=cg.
     function viaYahoo(j) { return j.category !== 'crypto' || !!(o.workerBase && o.yahooCrypto && o.yahooCrypto(j.symbol)); }
