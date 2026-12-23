@@ -1107,18 +1107,21 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         if (!(buyAmt > 0) || !buyCur || !(sellAmt > 0) || !sellCur) { skip(__('imCtNoAmounts', 'trade without both amounts and currencies')); return; }
         const buyFiat = ctFiat(buyCur), sellFiat = ctFiat(sellCur);
         if (buyFiat && sellFiat) { skip(__('imCtFiat', 'fiat/stablecoin exchange ({from} -> {to}) - not booked', { from: sellCur, to: buyCur })); return; }
+        // Without a trade id the rows are marked from the trade itself: Austria does
+        // not tax a swap, and the two rows of one must be found again (at-tax.js).
+        const mark = (type) => (tradeId ? {} : { externalId: 'cointracking:trade-' + [String(at('date') || date).trim(), sellAmt, sellCur, buyAmt, buyCur].join('-') + ':' + type });
         if (sellFiat) {
-          push({ type: 'buy', symbol: coin(buyCur), symbolName: buyCur, quantity: buyAmt, price: sellAmt / buyAmt, currency: sellFiat, fees: feeIn(sellFiat) });
+          push({ type: 'buy', symbol: coin(buyCur), symbolName: buyCur, quantity: buyAmt, price: sellAmt / buyAmt, currency: sellFiat, fees: feeIn(sellFiat), ...mark('buy') });
         } else if (buyFiat) {
-          push({ type: 'sell', symbol: coin(sellCur), symbolName: sellCur, quantity: sellAmt, price: buyAmt / sellAmt, currency: buyFiat, fees: feeIn(buyFiat) });
+          push({ type: 'sell', symbol: coin(sellCur), symbolName: sellCur, quantity: sellAmt, price: buyAmt / sellAmt, currency: buyFiat, fees: feeIn(buyFiat), ...mark('sell') });
         } else {
           // Coin -> coin: a sale of one coin and a purchase of the other, both
           // at the market value CoinTracking recorded for the trade.
           const value = sellVal || buyVal;
           if (!(value > 0) || !valCur) { skip(__('imCtCoinCoin', 'coin-to-coin trade ({from} -> {to}) needs the "value in EUR" columns - export "CSV (full)" from CoinTracking', { from: sellCur, to: buyCur })); return; }
           const fee = feeIn(valCur);
-          push({ type: 'sell', symbol: coin(sellCur), symbolName: sellCur, quantity: sellAmt, price: (sellVal || value) / sellAmt, currency: valCur, fees: fee });
-          push({ type: 'buy', symbol: coin(buyCur), symbolName: buyCur, quantity: buyAmt, price: (buyVal || value) / buyAmt, currency: valCur });
+          push({ type: 'sell', symbol: coin(sellCur), symbolName: sellCur, quantity: sellAmt, price: (sellVal || value) / sellAmt, currency: valCur, fees: fee, ...mark('sell') });
+          push({ type: 'buy', symbol: coin(buyCur), symbolName: buyCur, quantity: buyAmt, price: (buyVal || value) / buyAmt, currency: valCur, ...mark('buy') });
         }
         return;
       }

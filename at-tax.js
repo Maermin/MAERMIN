@@ -92,7 +92,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     txs.forEach(function (tx) { if (tx.category === 'crypto') cryptoSyms[String(tx.symbol || '').toUpperCase()] = true; });
 
     // Swaps: a crypto buy priced in another crypto, with a sale of that coin
-    // on the same day in the same wallet.
+    // on the same day in the same wallet; or the two rows of one CoinTracking
+    // trade (booked in euros, tied by their externalId).
     var swapOf = {}, used = {};
     txs.forEach(function (b, i) {
       if (b.type !== 'buy' || b.category !== 'crypto') return;
@@ -103,6 +104,32 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         if (used[j] || s.type !== 'sell' || s.category !== 'crypto' || String(s.symbol || '').toUpperCase() !== cur) continue;
         if (ymd(s.date) !== ymd(b.date) || String(s.portfolioId || 'default') !== String(b.portfolioId || 'default')) continue;
         used[j] = true; swapOf[i] = j; break;
+      }
+    });
+    var sameDay = function (a, b) { return ymd(a.date) === ymd(b.date) && String(a.portfolioId || 'default') === String(b.portfolioId || 'default') && String(a.symbol || '').toUpperCase() !== String(b.symbol || '').toUpperCase(); };
+    var tradeOf = function (tx, side) { var m = /^(cointracking:.+):(buy|sell)$/.exec(String(tx.externalId || '')); return m && m[2] === side ? m[1] : ''; };
+    var soldIn = {}, unmarked = [], possibleSwaps = 0;
+    txs.forEach(function (tx, i) {
+      if (tx.type !== 'sell' || tx.category !== 'crypto' || used[i]) return;
+      var id = tradeOf(tx, 'sell');
+      if (id) (soldIn[id] = soldIn[id] || []).push(i);
+      else if (!tx.externalId && /^CoinTracking · /.test(String(tx.notes || '')) && ymd(tx.date).slice(0, 4) === String(year)) unmarked.push(tx);
+    });
+    txs.forEach(function (b, i) {
+      if (b.type !== 'buy' || b.category !== 'crypto' || swapOf[i] != null) return;
+      var id = tradeOf(b, 'buy');
+      if (id) {
+        var j = (soldIn[id] || []).filter(function (n) { return !used[n] && sameDay(txs[n], b); })[0];
+        if (j != null) { used[j] = true; swapOf[i] = j; }
+        return;
+      }
+      // Imported before the mark existed: a sale and a purchase of the same
+      // value on one day may be a swap. Not decided here, only counted.
+      if (b.externalId || !unmarked.length) return;
+      var v = num(b.quantity) * num(b.price);
+      for (var n = 0; n < unmarked.length; n++) {
+        var u = unmarked[n], w = num(u.quantity) * num(u.price);
+        if (v > 0 && sameDay(u, b) && u.notes === b.notes && u.currency === b.currency && Math.abs(v - w) <= 0.02 * w) { possibleSwaps++; unmarked.splice(n, 1); break; }
       }
     });
     var swapSell = {}; Object.keys(swapOf).forEach(function (i) { swapSell[swapOf[i]] = parseInt(i, 10); });
@@ -125,6 +152,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
     var state = {}, disposals = [], swaps = [], fundRows = [], carried = {};
     function key(tx, pool) { return String(tx.portfolioId || 'default') + '|' + tx.category + '|' + String(tx.symbol || '').toUpperCase() + (pool ? '|' + pool : ''); }
+    function coinOf(t) { return String((t.externalId && t.symbolName) || t.symbol || '').toUpperCase(); }
     function pos(k) { return state[k] || (state[k] = { qty: 0, cost: 0 }); }
     // Take q units out of a position at its average cost.
     function take(k, q) { var p = pos(k); var avg = p.qty > EPS ? p.cost / p.qty : 0; var t = Math.min(q, p.qty); p.qty -= t; p.cost -= avg * t; if (p.qty < EPS) { p.qty = 0; p.cost = 0; } return { qty: t, cost: avg * t }; }
@@ -157,7 +185,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         var p = pos(key(tx, pool));
         var cost = swapOf[ev.i] != null && carried[swapOf[ev.i]] != null ? carried[swapOf[ev.i]] : eur(q * num(tx.price), tx, rate, opts.fxAt);
         p.qty += q; p.cost += cost;
-        if (swapOf[ev.i] != null && ymd(tx.date).slice(0, 4) === String(year)) swaps.push({ date: ymd(tx.date), from: String(tx.currency).toUpperCase(), to: String(tx.symbol || '').toUpperCase(), quantity: q, cost: cost });
+        if (swapOf[ev.i] != null && ymd(tx.date).slice(0, 4) === String(year)) swaps.push({ date: ymd(tx.date), from: coinOf(txs[swapOf[ev.i]]), to: coinOf(tx), quantity: q, cost: cost });
         return;
       }
       // Sale: Altvermögen first for crypto, then the average-cost pool.
@@ -201,12 +229,16 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var credit = Math.min(creditable, RATE * Math.min(dividends, pool));
     var tax27 = Math.max(0, RATE * pool - credit), tax25 = RATE_BANK * Math.max(0, bankInterest);
     return {
-      year: year, method: 'moving-average', disposals: disposals, swaps: swaps, funds: fundRows,
+      year: year, method: 'moving-average', disposals: disposals, swaps: swaps, possibleSwaps: possibleSwaps, funds: fundRows,
       gains: r2(gains), losses: r2(losses), dividends: r2(dividends), securitiesInterest: r2(secInterest), bankInterest: r2(bankInterest),
       fundIncome: r2(fundIncome), cryptoTaxable: r2(cryptoTaxable), altvermoegenExempt: r2(alt),
       pool27: r2(pool), lossesLost: r2(lossesLost), taxableIncome: r2(pool + bankInterest),
       withholdingCredit: r2(credit), tax27: r2(tax27), tax25: r2(tax25), tax: r2(tax27 + tax25)
     };
+  }
+
+  function possibleText(d) {
+    return __('atPossibleSwaps', '{n} {n:sale|sales} from CoinTracking may be swaps into another coin, which Austria does not tax. They are counted as sales here. To mark them, undo that import and read the file again.', { n: d.possibleSwaps });
   }
 
   // Rows for the PDF / Excel export (value(v) formats or passes numbers).
@@ -227,7 +259,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       [__('atBank', 'Bank interest at 25 %'), value(d.bankInterest)],
       [__('atTax25', 'Tax at 25 %'), value(d.tax25)],
       [__('atTotal', 'Estimated tax'), value(d.tax)]
-    ];
+    ].concat(d.possibleSwaps ? [[possibleText(d), '']] : []);
   }
 
   // ---- panel (Tax view, Austria) -------------------------------------------------
@@ -266,7 +298,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           d.withholdingCredit ? line(__('atCredit', 'Foreign withholding credited (max. 15 %)'), '−' + money(d.withholdingCredit), 'at-credit', 'gain') : null,
           d.bankInterest ? line(__('atBank', 'Bank interest at 25 %'), money(d.bankInterest), 'at-bank') : null,
           line(__('atTotal', 'Estimated tax'), money(d.tax), 'at-total', 'warning', true)),
-        d.swaps.length ? e('p', { className: 'ui-note' }, __('atSwaps', 'Crypto swaps this year (not taxed, cost carried over): {list}', { list: d.swaps.map(function (s) { return s.from + ' → ' + s.to; }).join(', ') })) : null)
+        d.swaps.length ? e('p', { className: 'ui-note' }, __('atSwaps', 'Crypto swaps this year (not taxed, cost carried over): {list}', { list: d.swaps.map(function (s) { return s.from + ' → ' + s.to; }).join(', ') })) : null,
+        d.possibleSwaps ? e('p', { 'data-testid': 'at-possible-swaps', role: 'status', className: ['ui-callout', 'ui-callout--warn'].join(' ') }, possibleText(d)) : null)
         : e('p', { className: 'ui-muted' }, __('atNoReport', 'Open the Tax Report to see the computation.')),
       e('div', { className: 'ui-taxp__sec' },
         e('h4', { className: 'ui-dlg-sec__title' }, __('atFundsTitle', 'Funds')),

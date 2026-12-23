@@ -2167,6 +2167,52 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // T-09, T-13: the German computation names staking income and treats
+  // Xetra-Gold as a private sale; T-08: Austria does not tax a CoinTracking swap
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 1000 } });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    await createVault(page, base);
+    await page.evaluate(() => {
+      localStorage.setItem('maermin_onboarded', '1');
+      localStorage.setItem('maermin_ui_mode', 'advanced');
+      localStorage.setItem('maermin_schema_version', String(window.MaerminMigrations.LATEST));
+      const y = new Date().getFullYear(), ct = 'CoinTracking · ';
+      const row = (o) => Object.assign({ category: 'crypto', fees: 0, currency: 'EUR', portfolioId: 'default' }, o);
+      localStorage.setItem('transactions', JSON.stringify([
+        row({ id: 'g1', type: 'buy', category: 'stocks', symbol: '4GLD.DE', symbolName: 'Xetra-Gold', quantity: 100, price: 60, date: (y - 2) + '-01-02' }),
+        row({ id: 'g2', type: 'sell', category: 'stocks', symbol: '4GLD.DE', symbolName: 'Xetra-Gold', quantity: 50, price: 80, date: y + '-01-01' }),
+        row({ id: 'b1', type: 'buy', symbol: 'bitcoin', symbolName: 'BTC', quantity: 1, price: 20000, date: (y - 1) + '-01-10' }),
+        row({ id: 's1', type: 'sell', symbol: 'bitcoin', symbolName: 'BTC', quantity: 1, price: 50000, date: y + '-01-01', notes: ct + 'Trade · X', externalId: 'cointracking:trade-1:sell' }),
+        row({ id: 's2', type: 'buy', symbol: 'ethereum', symbolName: 'ETH', quantity: 10, price: 5000, date: y + '-01-01', notes: ct + 'Trade · X', externalId: 'cointracking:trade-1:buy' }),
+        row({ id: 'r1', type: 'buy', symbol: 'ethereum', symbolName: 'ETH', quantity: 0.4, price: 2500, date: y + '-01-01', notes: ct + 'Staking · X' })]));
+    });
+    await page.waitForTimeout(1500);
+    let err = '', note = '', cls = '', swaps = '', tax = '';
+    try {
+      await unlock(page, base);
+      await page.keyboard.press('Escape');
+      await openView(page, 'tax');
+      await page.getByRole('radio', { name: 'Tax Report', exact: true }).click();
+      const inc = page.locator('[data-testid="gt-crypto-income"]');
+      note = await inc.innerText({ timeout: 8000 });
+      cls = await page.locator('select[aria-label="Tax treatment of 4GLD.DE"]').inputValue();
+      if (process.env.SHOT) { await inc.scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT + '-d.png' }); await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(500); await inc.scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT + '-m.png' }); await page.setViewportSize({ width: 1366, height: 1000 }); }
+      await page.locator('main select').filter({ has: page.locator('option[value="at"]') }).first().selectOption('at');
+      const at = page.locator('[data-testid="at-panel"]');
+      await at.waitFor({ timeout: 8000 });
+      swaps = await at.innerText();
+      tax = await page.locator('[data-testid="at-crypto"]').innerText();
+    } catch (e) { err = e.message.split('\n')[0]; }
+    ok('T-09: staking income is named with its value (1,000.00)', /1 receipt of staking/.test(note) && /1,000\.00/.test(note), err || note);
+    ok('T-13: Xetra-Gold can be classified and starts as a private sale', cls === 'private', err || cls);
+    ok('T-08: Austria lists the swap BTC → ETH and taxes no crypto gain', /BTC → ETH/.test(swaps) && /\b0\.00/.test(tax), err || tax + ' | ' + swaps.slice(0, 300));
+    ok('no page errors in the crypto and gold tax session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // P5-3.10: a merger recorded in the position dialog moves the lots to the
   // new symbol (ratio, cost and dates kept) and books the cash part
   {
