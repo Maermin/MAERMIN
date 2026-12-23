@@ -3581,6 +3581,7 @@ async function runBuild(browser, label, dir) {
       await page.evaluate((d) => localStorage.setItem('maermin_fx_history', JSON.stringify({ [d]: 0.934 })), ago(2));
       await page.waitForTimeout(1500);
       await unlock(page, base);
+      await openView(page, 'overview'); // the app opens on the last view
       const chip = page.locator('.ui-status', { hasText: '$→€' });
       await chip.waitFor({ timeout: 10000 });
       r.chip = await chip.innerText() + ' | ' + await chip.getAttribute('title');
