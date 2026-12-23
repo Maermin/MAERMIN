@@ -1382,7 +1382,9 @@ async function runBuild(browser, label, dir) {
       await page.getByRole('radio', { name: /^Forecast$/ }).first().click();
       await page.waitForTimeout(800);
       dh.months = await page.locator('[data-testid="df-months"] button[data-month]').count();
-      await page.locator('[data-testid="df-months"] button[data-month="1"]').click();
+      // the first month with a payment: which months pay depends on today's date
+      const payMonth = await page.locator('[data-testid="df-months"] button[data-month]').evaluateAll((bs) => Math.max(0, bs.findIndex((b) => parseFloat(b.querySelector('.ui-df-bar__fill').style.height) > 0)));
+      await page.locator('[data-testid="df-months"] button[data-month="' + payMonth + '"]').click();
       dh.month = await page.evaluate(() => {
         const d = document.querySelector('[data-testid="df-month-detail"]');
         const items = Array.from(d.querySelectorAll('[data-sym]')).length;
