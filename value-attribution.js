@@ -20,6 +20,7 @@
 //               end     last day (inclusive, default today), today,
 //               exchangeRate, fxAt, rateAt(cur, iso) → EUR per unit (FX split),
 //               live: { key: eur }, splits: { key: [{ date, num, den }] },
+//               events: { actions, events } (mergers, renames, spin-offs; see value-path.js),
 //               clearings: { portfolioId: MaerminLedger.clearingBalance(...) } }
 //   Result = { start, end, startValue, endValue, change, profit, cash,
 //              parts: { moneyIn, moneyOut, income, realized, unrealized, fx, fees, taxes, residual },
@@ -80,6 +81,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function compute(transactions, series, opts) {
     opts = opts || {};
     series = series || {};
+    var CA = (typeof window !== 'undefined' && window.MaerminCorporateActions) || req(function () { return require('./corporate-actions.js'); });
+    var view = opts.events && CA ? CA.pathView(transactions, series, opts.events, opts.clearings) : null;
+    if (view) { transactions = view.rows; series = view.series; opts = Object.assign({}, opts, { splits: null, clearings: view.clearing }); }
     var L = ledger(), F = fxh();
     var today = ymd(opts.today) || (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
     var end = ymd(opts.end) || today; if (end > today) end = today;
@@ -248,7 +252,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (L && L.build) {
       try {
         var noFees = rows.filter(function (tx) { return covered[keyOf(tx)]; }).map(function (tx) { return Object.assign({}, tx, { fees: 0 }); });
-        L.build(noFees, { exchangeRate: rate, fxAt: fxAt, perPortfolio: true }).list.forEach(function (g) {
+        L.build(noFees, { exchangeRate: rate, fxAt: fxAt, perPortfolio: true, applyCorporateActions: !view }).list.forEach(function (g) {
           g.disposals.forEach(function (x) { if (inPeriod(x.disposalDate) && x.disposalDate <= end) parts.realized += x.gain; });
         });
       } catch (e) { parts.realized = 0; }
@@ -323,9 +327,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var res = React.useMemo(function () {
       try {
         return compute(props.transactions, props.series, { start: periodStart(period, today, props.transactions), today: today,
-          exchangeRate: props.exchangeRate, fxAt: props.fxAt, live: props.live, splits: props.splits, clearings: props.clearings || {} });
+          exchangeRate: props.exchangeRate, fxAt: props.fxAt, live: props.live, splits: props.splits, events: props.events, clearings: props.clearings || {} });
       } catch (err) { return null; }
-    }, [props.transactions, props.series, props.clearings, props.live, props.splits, props.exchangeRate, props.fxAt, period, today]);
+    }, [props.transactions, props.series, props.clearings, props.live, props.splits, props.events, props.exchangeRate, props.fxAt, period, today]);
 
     // R4.1: periods on the shared Segmented; the parts as a waterfall from the
     // start value to the end value (each bar starts where the one before ended).

@@ -2137,9 +2137,14 @@ async function runBuild(browser, label, dir) {
       localStorage.setItem('maermin_schema_version', String(window.MaerminMigrations.LATEST));
       localStorage.setItem('transactions', JSON.stringify([
         { id: 'm1', type: 'buy', category: 'stocks', symbol: 'OLDCO', symbolName: 'Old Co', quantity: 100, price: 20, fees: 0, currency: 'EUR', date: '2024-03-01', portfolioId: 'default' }]));
+      // N-05: daily closes of both shares, 20 -> (merger 3:2) 14 -> 20
+      const day = (d) => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5);
+      const ser = (sym, o) => ({ cur: 'EUR', src: 'yf', sym, from: '2024-03-01', req: '2024-02-23', at: Date.now(), d: Object.keys(o).map(day), p: Object.values(o), splits: [] });
+      localStorage.setItem('maermin_close_history', JSON.stringify({ v: 1, miss: {}, series: {
+        'stocks|OLDCO': ser('OLDCO', { '2024-03-01': 20, '2025-05-30': 20 }), 'stocks|NEWCO': ser('NEWCO', { '2024-03-01': 5, '2025-06-02': 14, '2025-09-01': 20 }) } }));
     });
     await page.waitForTimeout(1500);
-    let rows = '', stored = null, err = '', pos = '', listed = 0;
+    let rows = '', stored = null, err = '', pos = '', listed = 0, twr = '', after = '';
     try {
       await unlock(page, base);
       await page.keyboard.press('Escape');
@@ -2162,7 +2167,20 @@ async function runBuild(browser, label, dir) {
       await page.keyboard.press('Escape');
       await page.waitForTimeout(600);
       pos = (await page.locator('tr[aria-label="New Co details"]').first().innerText().catch(() => '')).replace(/\n/g, ' | ');
+      await page.locator('tr[aria-label="New Co details"]').first().click();
+      await dlg.waitFor({ timeout: 5000 });
+      await page.waitForTimeout(700);
+      after = await dlg.innerText();
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-dlg.png' });
+      await page.keyboard.press('Escape');
+      await openView(page, 'returns');
+      await page.waitForTimeout(900);
+      twr = await page.getByText('TWR', { exact: true }).first().locator('xpath=..').innerText();
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-ret.png' });
     } catch (e) { err = e.message.split('\n')[0]; }
+    // by hand: 2,000 -> 2,100 + 150 cash -> 3,000 = 1.125 x 3,000 / 2,100
+    ok('N-05: the return goes through the merger (+60.7 %)', /60\.7/.test(twr), err || twr);
+    ok('N-05: the new holding shows the purchase as the old share', /Transaction History \(1\)/i.test(after), err || after.slice(0, 300));
     const ev = stored && stored.events && stored.events[0];
     ok('P5-3.10: the merger is listed in the position dialog', listed === 1 && /OLDCO -> NEWCO: 3 new for 2 old/.test(rows) && /1\.5 cash per old share/.test(rows), err || rows);
     ok('P5-3.10: stored in maermin_corporate_events (ratio, German "1,50" cash)', !!ev && ev.kind === 'merger' && ev.newSymbol === 'NEWCO' && ev.num === 3 && ev.den === 2 && ev.cashPerShare === 1.5, err || JSON.stringify(stored));
