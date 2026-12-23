@@ -3186,7 +3186,9 @@ function InvestmentTracker() {
         React.createElement('div', { className: 'ui-actions' },
           React.createElement(UIC.Button, { variant: 'primary', icon: 'download', onClick: createBackup }, __('dmJsonBackup', 'JSON Backup'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmFullRestore', '— full restore'))),
           React.createElement(UIC.Button, { icon: 'download', onClick: exportData }, __('dmExportCsv', 'Export CSV'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmSpreadsheet', '— spreadsheet'))),
-          React.createElement(UIC.Button, { 'data-testid': 'restore-from-file', icon: 'upload', onClick: () => setRestoreDlg({}) }, __('dmRestoreFile', 'Check or restore a backup…'))
+          // The chosen file opens in the restore dialog (handleImport).
+          React.createElement(UIC.Button, { 'data-testid': 'restore-from-file', icon: 'upload', disabled: importing,
+            onClick: () => pickTextFile('.json,application/json', (txt) => handleImport(txt)) }, __('dmRestoreFile', 'Restore from file…'))
         ),
         React.createElement('p', { className: 'ui-note' },
           __('dmBackupHint', 'The JSON backup is not encrypted. For an encrypted copy use the account menu → Backup vault (encrypted).'))

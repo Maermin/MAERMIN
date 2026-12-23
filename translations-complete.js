@@ -2927,7 +2927,7 @@ taSparer: 'Sparerpauschbetrag',
     taOfLeft: '{x} of {limit} left',
 
     // Phase 3 backup/restore
-    dmRestoreFile: 'Check or restore a backup…',
+    dmRestoreFile: 'Restore from file…',
     dmBackupHint: 'The JSON backup is not encrypted. For an encrypted copy use the account menu → Backup vault (encrypted).',
     dmChooseFile: 'Choose file…',
 
@@ -7498,7 +7498,7 @@ taSparer: 'Sparerpauschbetrag',
     taOfLeft: '{x} von {limit} übrig',
 
     // Phase 3 backup/restore
-    dmRestoreFile: 'Sicherung prüfen oder wiederherstellen…',
+    dmRestoreFile: 'Aus Datei wiederherstellen…',
     dmBackupHint: 'Die JSON-Sicherung ist nicht verschlüsselt. Für eine verschlüsselte Kopie nutze das Kontomenü → Tresor sichern (verschlüsselt).',
     dmChooseFile: 'Datei wählen…',
 
