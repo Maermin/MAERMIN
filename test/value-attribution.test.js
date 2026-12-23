@@ -92,6 +92,17 @@ const sumParts = (p) => p.moneyIn - p.moneyOut + p.income + p.realized + p.unrea
   const opt = VA.compute([tx({ type: 'buy', category: 'options', symbol: 'O', quantity: 1, price: 5, date: '2025-01-02' })], series, { today: TODAY });
   ok('options are left out (valued by the options engine)', opt === null);
 
+  console.log('What happened? (per holding):');
+  const by = (r, sym) => (r.holdings.find((x) => x.symbol === sym) || {}).amount;
+  ok('AAA: 6 × 30 + 4 × 21 = 264, UUU without currency: 10 × (60 − 50 USD) × 0.80 = 80', near(by(a, 'AAA'), 264) && near(by(a, 'UUU'), 80), JSON.stringify(a.holdings));
+  ok('the holdings add up to realized + unrealized', near(by(a, 'AAA') + by(a, 'UUU'), a.parts.realized + a.parts.unrealized));
+  const total = (x) => x.top.reduce((s, y) => s + y.amount, 0) + x.rest + x.fx + x.income + x.costs + x.residual;
+  ok('the lines of the answer add up to the profit', [a, h].every((r) => [1, 3].every((n) => near(total(VA.explain(r, n)), r.profit))));
+  ok('and money in and out make up the rest of the change', near(VA.explain(a).flow + a.profit, a.change));
+  { const mk = (amount, i) => ({ key: 'k' + i, symbol: 'S' + i, category: 'stocks', amount });
+    const f = { holdings: [-1, -50, 7, -20, 3, -30, 90].map(mk), profit: -1, change: -1, parts: { moneyIn: 0, moneyOut: 0, realized: 0, unrealized: -1, fx: 0, income: 0, fees: 0, taxes: 0, residual: 0 } };
+    const x = VA.explain(f, 2);
+    ok('a losing period starts with the largest losses, then the gains', x.top.map((y) => y.amount).join() === '-50,-30,90,7' && x.restCount === 3 && near(x.rest, -18), JSON.stringify(x)); }
   console.log('periods and summary:');
   ok('1M before 31 Dec = 30 Nov', VA.periodStart('1M', '2025-12-31') === '2025-11-30');
   ok('1M before 31 Mar = 28 Feb (month end kept)', VA.periodStart('1M', '2025-03-31') === '2025-02-28');

@@ -77,7 +77,7 @@ Sources (read 2026-10-03): [Parqet pricing](https://parqet.com/pricing) · [Parq
 ### Portfolio
 | Feature | Description |
 |---------|-------------|
-| **Overview** | Stats cards showing all portfolios combined — total value, invested, return, positions |
+| **Overview** | Stats cards showing all portfolios combined — total value, invested, return, positions · **What happened?** names the holdings, currency effect and payments behind a change |
 | **Portfolio History Chart** | Real historical data from Yahoo Finance · CoinGecko, CS2 trend from the daily Steam Market price list — 1H · 1D · 1W · 1M · 1Y · 3Y · 5Y · Max |
 | **Symbol Picker** | Visual search for stocks (Yahoo Finance logos + exact YF symbol) and crypto (CoinGecko IDs) |
 | **CS2 Skin Picker** | Search every CS2 item with picture and Steam Market price — auto-fills transaction |

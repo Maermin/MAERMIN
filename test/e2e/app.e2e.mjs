@@ -1177,6 +1177,48 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // F-01: "What happened?" below the value chart: the lines add up to the
+  // profit, other periods answer too, a holding opens its dialog, amounts hide
+  for (const width of [1366, 390]) {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width, height: 1000 } });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    const sums = [];
+    let err = '', lead = '', dialog = 0, hidden = '', wide = 0, ticks = 0;
+    try {
+      await page.goto(base + '/index.html?demo');
+      const card = page.locator('[data-testid="what-happened"]');
+      await card.waitFor({ timeout: 30000 });
+      await page.waitForTimeout(3500); // motion.js shows no price ticks before
+      for (const p of ['1M', 'YTD', 'MAX']) {
+        await card.locator('[data-testid="wh-period-' + p + '"]').click();
+        await page.waitForTimeout(400);
+        ticks += await card.locator('.mx-tick-up, .mx-tick-down').count();
+        sums.push(await card.locator('.ui-rows__row').evaluateAll((rows) => {
+          const v = rows.map((r) => Number(r.querySelector('b.num').innerText.replace('−', '-').replace(/[^0-9.-]/g, '')));
+          return { n: v.length, diff: Math.abs(v.slice(0, -1).reduce((s, x) => s + x, 0) - v[v.length - 1]) };
+        }));
+      }
+      await card.locator('[data-testid="wh-period-1M"]').click();
+      lead = await card.locator('[data-testid="wh-lead"]').innerText();
+      wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (process.env.SHOT) { await card.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT + '-' + width + '.png' }); }
+      await card.locator('.ui-rows__row button').first().click();
+      dialog = await page.getByRole('dialog').count();
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /hide amounts/i }).first().click();
+      hidden = await card.innerText();
+    } catch (e) { err = e.message.split('\n')[0]; }
+    // each line is rounded on its own: a cent per line at most
+    ok('F-01 [' + width + ']: the lines add up to the gains and losses in every period', sums.length === 3 && sums.every((s) => s.n >= 3 && s.diff <= 0.01 * s.n), err || JSON.stringify(sums));
+    ok('F-01 [' + width + ']: a sentence, a holding opens its dialog, no sideways scroll', /The value changed by/.test(lead) && dialog > 0 && wide <= 0, err || lead + ' | ' + dialog + ' | ' + wide);
+    ok('F-01 [' + width + ']: another period does not flash like a price move', ticks === 0, String(ticks));
+    ok('F-01 [' + width + ']: hidden amounts stay hidden', /••••/.test(hidden) && !/\d[.,]\d\d/.test(hidden), err || hidden);
+    ok('F-01 [' + width + ']: no page errors', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // P4-9: the demo works without a Worker (sample daily closes in memory)
   {
     const context = await browser.newContext({ serviceWorkers: 'block' });
