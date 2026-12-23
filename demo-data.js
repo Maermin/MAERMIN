@@ -389,6 +389,48 @@
     return undefined;
   }
 
+  // Sample records for the pages that keep their own store (Budget, Watchlist,
+  // Savings Plans, Rebalancing, Real Assets). Only the public demo link uses
+  // them: its storage lives in memory, so nothing of the user is touched.
+  function getStores(todayISO) {
+    const day = dayNo(todayISO), y = Number(todayISO.slice(0, 4)), m = Number(todayISO.slice(5, 7));
+    const monthDay = (back, d) => new Date(Date.UTC(y, m - 1 - back, d)).toISOString().slice(0, 10);
+    // [day of the month, amount, name, purpose, category]; made-up names
+    const MONTHLY = [
+      [1, 3650, 'Contoso GmbH', 'Salary', 'salary'], [1, -1180, 'Lindenhof Homes', 'Rent', 'housing'], [3, -400, 'Savings plan broker', 'Savings plan', 'savings'],
+      [4, -92, 'Stadtwerk Musterstadt', 'Electricity', 'utilities'], [5, -39.99, 'Fabrikam Mobile', 'Phone and internet', 'utilities'], [6, -49, 'City Transit', 'Monthly ticket', 'transport'],
+      [8, -12.99, 'Northwind Video', 'Subscription', 'subscriptions'], [12, -64.5, 'Tailspin Insurance', 'Liability and home', 'insurance'],
+      [2, -86.4, 'Green Market', 'Groceries', 'groceries'], [9, -74.15, 'Green Market', 'Groceries', 'groceries'], [16, -91.3, 'Corner Shop', 'Groceries', 'groceries'], [23, -68.75, 'Green Market', 'Groceries', 'groceries'],
+      [11, -38.5, 'Trattoria Aurora', 'Dinner', 'restaurants'], [20, -24.9, 'Noodle Bar', 'Lunch', 'restaurants'], [18, -79.9, 'Wingtip Clothing', 'Shopping', 'shopping']
+    ];
+    const txs = [];
+    for (let back = 5; back >= 0; back--) {
+      MONTHLY.forEach(([d, amount, name, purpose, category], i) => {
+        const date = monthDay(back, d);
+        if (dayNo(date) > day) return;
+        // everyday spending differs a little from month to month
+        const vary = ['groceries', 'restaurants', 'shopping'].indexOf(category) !== -1 ? 1 + 0.06 * (((back + i) % 5) - 2) : 1;
+        const id = 'demo-bg-' + date + '-' + i;
+        txs.push({ id, externalId: id, source: 'csv', date, amount: r2(amount * vary), currency: 'EUR', name, purpose, account: 'Demo account', category });
+      });
+    }
+    return {
+      maermin_budget: { v: 1, categories: [], rules: [], txs, budgets: { housing: 1200, utilities: 140, groceries: 350, restaurants: 80, transport: 60, subscriptions: 20, insurance: 70, shopping: 75 } },
+      maermin_watchlist: [
+        { id: 'demo-w-1', symbol: 'tsla', displaySymbol: 'TSLA', category: 'stocks', targetPrice: 210, note: null, addedAt: monthDay(3, 5) },
+        { id: 'demo-w-2', symbol: 'azn.l', displaySymbol: 'AZN.L', category: 'stocks', targetPrice: 120, note: null, addedAt: monthDay(2, 12) },
+        { id: 'demo-w-3', symbol: 'eth', displaySymbol: 'ETH', category: 'crypto', targetPrice: 2800, note: null, addedAt: monthDay(1, 20) }
+      ],
+      maermin_savings_plans: PLAN.map(([symbol, , , , amount]) => ({ id: 'demo-plan-' + symbol, symbol, amount, frequency: 'monthly', category: 'stocks', startDate: '2023-10-03', endDate: null,
+        portfolioId: BROKER, amountCurrency: 'EUR', active: true, createdAt: '2023-10-01' })),
+      maermin_targets: { stocks: 75, crypto: 18, commodities: 6, skins: 1 },
+      maermin_real_assets: { version: 1, assets: [
+        { id: 'demo-ra-1', name: 'City bike', kind: 'vehicle', currency: 'EUR', acquisitionCost: 2400, valuations: [{ date: '2024-04-15', value: 2400 }, { date: monthDay(2, 1), value: 1650 }], cashflows: [], note: '' },
+        { id: 'demo-ra-2', name: 'Vintage watch', kind: 'watch', currency: 'EUR', acquisitionCost: 1900, valuations: [{ date: '2023-11-20', value: 1900 }, { date: monthDay(1, 10), value: 2350 }], cashflows: [], note: '' }
+      ] }
+    };
+  }
+
   // P5-1.8: fictional companies for Discovery in the demo (demo-fixtures.js):
   // [symbol, name, kind]. Made up on purpose, so no sample price sits next to
   // a real ticker.
@@ -403,7 +445,14 @@
     ['ZPHR', 'Zephyr Aerospace (sample)', 'growth']
   ];
 
-  const api = { FLAG, SETTINGS, BROKER, EQ_PORTFOLIO, SAMPLE_COMPANIES, isActive, enable, disable, getTransactions, getPrices, getPortfolios, store, closeHistory, getEquity, getIncome, fxHistories };
-  if (typeof window !== 'undefined') window.MaerminDemo = api;
+  const api = { FLAG, SETTINGS, BROKER, EQ_PORTFOLIO, SAMPLE_COMPANIES, isActive, enable, disable, getTransactions, getPrices, getPortfolios, getStores, store, closeHistory, getEquity, getIncome, fxHistories };
+  if (typeof window !== 'undefined') {
+    window.MaerminDemo = api;
+    if (window.MaerminPublicDemo && window.MaerminPublicDemo.active) {
+      const now = new Date(), two = (n) => String(n).padStart(2, '0');
+      const stores = getStores(now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate()));
+      Object.keys(stores).forEach((k) => { if (window.localStorage.getItem(k) === null) window.localStorage.setItem(k, JSON.stringify(stores[k])); });
+    }
+  }
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

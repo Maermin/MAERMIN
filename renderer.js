@@ -396,8 +396,48 @@ function InvestmentTracker() {
   // may have changed it meanwhile).
   useEffect(() => { if (activeView === 'equity' && window.MaerminEquity) setEquityState(window.MaerminEquity.load()); }, [activeView]);
   useEffect(() => { window.MaerminPrefs.set('activeView', activeView); }, [activeView]);
+  // The browser's back and forward buttons move between pages: each page is a
+  // history entry (state only, the address stays the same). With a dialog open,
+  // back closes the dialog and stays on the page.
+  const historyViewRef = useRef(null);
+  useEffect(() => {
+    if (historyViewRef.current === activeView) return;
+    const first = historyViewRef.current === null;
+    historyViewRef.current = activeView;
+    try { window.history[first ? 'replaceState' : 'pushState']({ maerminView: activeView }, ''); } catch (e) { /* a page without history still works */ }
+  }, [activeView]);
+  useEffect(() => {
+    const onPop = (e) => {
+      const view = e.state && e.state.maerminView;
+      if (!view || !window.MaerminNav.isKnown(view)) return;
+      if (window.MaerminUI.closeTopOverlay()) { window.history.pushState({ maerminView: historyViewRef.current }, ''); return; }
+      historyViewRef.current = view;
+      setActiveView(view);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  // Keyboard and screen reader: the first Tab after unlocking starts at the top
+  // of the page (the removed lock screen left it elsewhere), and a page change
+  // that leaves no control focused moves focus to the new page's heading.
+  const pageStartRef = useRef(null);
+  useEffect(() => {
+    const el = pageStartRef.current, a = document.activeElement;
+    if (el && (!a || a === document.body)) { el.focus({ preventScroll: true }); el.blur(); }
+  }, []);
+  const focusedViewRef = useRef(activeView);
+  useEffect(() => {
+    if (focusedViewRef.current === activeView) return undefined;
+    focusedViewRef.current = activeView;
+    const timer = setTimeout(() => {
+      const a = document.activeElement, title = document.querySelector('.ui-pagehead__title');
+      if (title && (!a || a === document.body || a.id === 'main')) title.focus({ preventScroll: true });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [activeView]);
   const [theme, setTheme] = useState(() => window.MaerminPrefs.get('theme'));
   const [language, setLanguage] = useState(() => window.MaerminPrefs.get('language'));
+  useEffect(() => { document.title = [window.MaerminNav.viewTitle(activeView, window.MaerminI18n.dict(language)), 'MAERMIN'].filter(Boolean).join(' · '); }, [activeView, language]);
   useEffect(() => { window.MaerminPrefs.set('language', language); }, [language]);
   // P5-2.5: returns and dividends before ('gross') or after ('net') taxes and fees
   const [grossNet, setGrossNetState] = useState(() => (window.MaerminPrefs.get('grossNet') === 'gross' ? 'gross' : 'net'));
@@ -1339,31 +1379,14 @@ function InvestmentTracker() {
 
   // ========== COMMANDS FOR PALETTE ==========
   
-  const commands = useMemo(() => [
-    // Portfolio
-    { id: 'nav:overview',      label: t.overview || 'Overview',            category: __('palCatPortfolio', 'Portfolio'),  shortcut: 'g o' },
-    { id: 'nav:transactions',  label: t.transactions || 'Transactions',    category: __('palCatPortfolio', 'Portfolio'),  shortcut: 'g t' },
-    { id: 'nav:dividends',     label: t.dividendCalendar || 'Dividends',   category: __('palCatPortfolio', 'Portfolio'),  shortcut: 'g d' },
-    { id: 'nav:journal',       label: t.tradeJournal || 'Journal',         category: __('palCatPortfolio', 'Portfolio'),  shortcut: 'g j' },
-    // Analysis
-    { id: 'nav:returns',       label: t.returns || 'Returns & XIRR',       category: __('palCatAnalysis', 'Analysis'),   shortcut: 'g r' },
-    { id: 'nav:performance',   label: t.navPerformance || 'Performance',   category: __('palCatAnalysis', 'Analysis'),   shortcut: 'g f' },
-    { id: 'nav:rebalancing',   label: t.rebalancing || 'Rebalancing',      category: __('palCatAnalysis', 'Analysis'),   shortcut: 'g b' },
-    { id: 'nav:analytics',     label: t.analytics || 'Portfolio Analysis', category: __('palCatAnalysis', 'Analysis'),   shortcut: 'g a' },
-    { id: 'nav:taxes',         label: t.taxes || 'Taxes',                  category: __('palCatAnalysis', 'Analysis'),   shortcut: 'g x' },
-    // Tools
-    { id: 'nav:intelligence',  label: t.intelTitle || 'Portfolio Intelligence', category: __('palCatTools', 'Tools'), shortcut: 'g i' },
-    { id: 'nav:tags',          label: t.navTags || 'Tags',                 category: __('palCatTools', 'Tools'),      shortcut: 'g s' },
-    { id: 'nav:discovery',     label: t.discovery || 'Discovery',          category: __('palCatTools', 'Tools'),      shortcut: 'g e' },
-    { id: 'nav:charts',        label: __('navCharts', 'Charts'),           category: __('palCatAnalysis', 'Analysis'),   shortcut: 'g k' },
-    { id: 'nav:share',         label: t.navShare || 'Share & Compare',     category: __('palCatTools', 'Tools'),      shortcut: 'g h' },
-    { id: 'nav:trash',         label: t.navTrash || 'Trash',               category: __('palCatTools', 'Tools') },
-    { id: 'nav:privacy',       label: t.navPrivacy || 'Privacy',           category: __('palCatTools', 'Tools') },
-    { id: 'nav:watchlist',     label: t.watchlist || 'Watchlist',          category: __('palCatTools', 'Tools'),      shortcut: 'g w' },
-    { id: 'nav:rules',         label: t.navRules || 'Alerts & Rules',      category: __('palCatTools', 'Tools'),      shortcut: 'g u' },
-    { id: 'nav:categories',    label: t.navCategories || 'Categories',     category: __('palCatTools', 'Tools'),      shortcut: 'g c' },
-    { id: 'nav:customize',     label: t.navCustomize || 'Customize Overview', category: __('palCatTools', 'Tools'),   shortcut: 'g y' },
-    { id: 'nav:broker-import', label: t.brokerImport || 'Broker Import',   category: __('palCatTools', 'Tools'),      shortcut: 'g m' },
+  // Every page of the navigation, so a new page is found without a second list.
+  const NAV_KEYS = { overview: 'g o', transactions: 'g t', dividends: 'g d', journal: 'g j', returns: 'g r', performance: 'g f', rebalancing: 'g b',
+    analytics: 'g a', tax: 'g x', intelligence: 'g i', tags: 'g s', discovery: 'g e', charts: 'g k', share: 'g h', watchlist: 'g w', rules: 'g u', categories: 'g c', customize: 'g y' };
+  const commands = useMemo(() => window.MaerminNav.AREAS.flatMap((area) => area.entries.flatMap((entry) => (entry.tabs || [entry]).map((view) => ({
+    id: 'nav:' + view.id, label: window.MaerminNav.label(view, t), category: window.MaerminNav.label(area, t),
+    keywords: [window.MaerminNav.label(area, t), window.MaerminNav.label(entry, t)], shortcut: NAV_KEYS[view.id]
+  })))).concat([
+    { id: 'nav:broker-import', label: t.brokerImport || 'Broker Import',   category: window.MaerminNav.label(window.MaerminNav.getArea('transactions'), t), shortcut: 'g m' },
     // Actions
     { id: 'action:add',        label: t.addTransaction || 'Add Transaction', category: __('palCatActions', 'Actions'),  shortcut: 'n' },
     { id: 'action:refresh',    label: t.refresh || 'Refresh prices',       category: __('palCatActions', 'Actions'),    shortcut: 'r' },
@@ -1379,7 +1402,7 @@ function InvestmentTracker() {
     { id: 'settings:mode-simple',   label: (t.uiMode || 'View') + ': ' + (t.uiModeSimple || 'Simple'),     category: __('palCatDesign', 'Design') },
     { id: 'settings:mode-advanced', label: (t.uiMode || 'View') + ': ' + (t.uiModeAdvanced || 'Advanced'), category: __('palCatDesign', 'Design') },
     { id: 'help:shortcuts',    label: t.keyboardShortcuts || 'Keyboard Shortcuts', category: __('palCatHelp', 'Help'), shortcut: '?' },
-  ], [t]);
+  ]), [t]);
 
   // ========== COMMAND EXECUTION (moved below function definitions) ==========
 
@@ -1772,6 +1795,12 @@ function InvestmentTracker() {
   // send the same plan.
   const pushInputRef = useRef(null);
   pushInputRef.current = { transactions, portfolio, prices, priceHistory, exchangeRate, taxJurisdiction };
+  // An amount in euros, with the original in brackets when it is in another currency.
+  const moneyInEUR = (v, cur) => {
+    const I = window.MaerminI18n;
+    if (!cur || cur === 'EUR') return I.money(v, 'EUR');
+    return I.money(window.MaerminUtils.toEUR(v, cur, exchangeRate), 'EUR') + ' (' + I.money(v, cur) + ')';
+  };
   const pushCtx = () => {
     const cur = pushInputRef.current || {};
     const today = window.MaerminUtils.todayISO();
@@ -3014,7 +3043,8 @@ function InvestmentTracker() {
       case 'settings:cb':       setTheme('cb'); break;
       // Help
       case 'help:shortcuts':    window.MaerminUI.openOverlay('shortcuts'); break;
-      default: break;
+      // every other page of the navigation model
+      default: if (/^nav:/.test(commandId) && window.MaerminNav.isKnown(commandId.slice(4))) setActiveView(commandId.slice(4));
     }
   };
 
@@ -3038,7 +3068,7 @@ function InvestmentTracker() {
     });
     const onKey = (e) => {
       const tag = e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable) return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (overlayRef.current) return; // don't hijack keys while a modal/palette is open
       const key = e.key.toLowerCase();
@@ -3598,12 +3628,15 @@ function InvestmentTracker() {
       // Feature 1 (v10): Portfolio Intelligence — automatic, ranked detection of
       // structural problems (hidden concentration, style drift, dividend/yield
       // traps, currency/country/sector/liquidity risk, correlation clusters). It
-      // reuses MaerminLookThrough's already-fetched result (lookThroughResult,
-      // kept from the Health view) for effective exposures and degrades to the
-      // direct-concentration fallback when fund data has not been loaded yet.
+      // loads the ETF look-through itself (the same session cache as Health) for
+      // effective exposures and degrades to the direct-concentration fallback
+      // while the fund data loads or when there is none.
       case 'intelligence':
         return window.MaerminIntelligence ?
           React.createElement(React.Fragment, null,
+            window.MaerminLookThrough && window.MaerminLookThrough.Loader && React.createElement(window.MaerminLookThrough.Loader, {
+              portfolio, prices, workerUrl: marketWorker, onResult: setLookThroughResult
+            }),
             React.createElement(window.MaerminIntelligence.View, {
               // R4.2: the disclaimer sits inside the view frame, under the lead
               disclaimer: window.MaerminTrust && React.createElement(window.MaerminTrust.Disclaimer, { theme: currentTheme, kind: 'invest' }),
@@ -3745,7 +3778,7 @@ function InvestmentTracker() {
             const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || d); } catch (e) { return JSON.parse(d); } };
             const CA = window.MaerminCorporateActions;
             return {
-              theme: currentTheme, workerUrl: marketWorker, privacy: privacyMode,
+              theme: currentTheme, workerUrl: marketWorker, privacy: privacyMode, money: moneyInEUR,
               held: ((portfolio && portfolio.stocks) || []).filter((s) => (parseFloat(s.amount) || 0) > 0).map((s) => s.symbol).filter(Boolean),
               watched: (read('maermin_watchlist', '[]') || []).map((w) => w && w.symbol).filter(Boolean),
               input: Object.assign({}, pushCtx().input, { jurisdiction: taxJurisdiction }),
@@ -3824,7 +3857,7 @@ function InvestmentTracker() {
         return window.MaerminFeatures4 ?
           React.createElement(window.MaerminFeatures4.SavingsPlanView, {
             transactions: activeTransactions, theme: currentTheme, formatPrice, getCurrencySymbol, t,
-            portfolios, activePortfolioId: writePortfolioId,
+            portfolios, activePortfolioId: writePortfolioId, privacyMode,
             // Feed the projection (#6): current investment value + forward dividend yield.
             // NB: use the component-scoped portfolioStats (stats is only defined in
             // the overview block, not here — referencing it crashed the page).
@@ -4331,7 +4364,7 @@ function InvestmentTracker() {
         const EF = window.MaerminEventFeed;
         if (!EF || !EF.build) return null;
         const I = window.MaerminI18n;
-        const list = memoBy('ovNext', [overviewPortfolio, transactions, prices, privacyMode, taxJurisdiction, language], () => {
+        const list = memoBy('ovNext', [overviewPortfolio, transactions, prices, privacyMode, taxJurisdiction, language, exchangeRate], () => {
           const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || d); } catch (e) { return JSON.parse(d); } };
           const CA = window.MaerminCorporateActions;
           const inp = pushCtx().input || {};
@@ -4339,7 +4372,7 @@ function InvestmentTracker() {
           try {
             return EF.build({ today: window.MaerminUtils.todayISO(), held, watched: [], earnings: [], dividends: inp.dividends, splits: CA && CA.load ? (CA.load().actions || []) : [],
               plans: read('maermin_savings_plans', '[]') || [], vap: inp.vap, crypto: inp.crypto, ira: inp.ira, jurisdiction: taxJurisdiction },
-              { days: 120, amounts: !privacyMode, money: (v, c) => I.money(v, c || 'EUR'), num: (v, d) => I.num(v, d), date: (d) => I.date(d) }).slice(0, 5);
+              { days: 120, amounts: !privacyMode, money: moneyInEUR, num: (v, d) => I.num(v, d), date: (d) => I.date(d) }).slice(0, 5);
           } catch (e) { return []; }
         });
         return React.createElement(UIC.Card, {
@@ -5915,6 +5948,9 @@ function InvestmentTracker() {
           React.createElement('h2', { id: 'dlg-import', className: 'ui-modal__title' }, t.importData || 'Import Data')),
         React.createElement('div', { className: ['ui-modal__body', 'ui-imp'].join(' ') },
           React.createElement('p', { className: 'ui-muted' },
+            __('impWizardHint', 'A file from a bank or broker? The import wizard knows its format and checks for duplicates.'), ' ',
+            React.createElement('button', { type: 'button', className: 'ui-link', 'data-testid': 'imp-to-wizard', onClick: () => { setShowImportModal(false); setActiveView('broker-import'); } }, __('impOpenWizard', 'Open the import wizard'))),
+          React.createElement('p', { className: 'ui-muted' },
             t.importInstructions || 'Paste your transaction data in JSON or CSV format. Supported formats: JSON array, CSV with headers (type, category, symbol, quantity, price, date, fees)'),
 
           // Format examples
@@ -6379,7 +6415,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
       scope,
       actions: [
         React.createElement(C.Button, {
-          key: 'search', variant: 'quiet', className: 'ui-search', icon: Icon('search', { size: 16 }), kbd: '⌘K',
+          key: 'search', variant: 'quiet', className: 'ui-search', icon: Icon('search', { size: 16 }), kbd: window.MaerminPaletteKey,
           'aria-label': t.searchCommands || 'Search features & jump to…',
           onClick: () => window.MaerminUI.openOverlay('commandPalette')
         }, __('navSearch', 'Search')),
@@ -6457,6 +6493,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
     className: 'mx-app',
     'data-theme': currentTheme.name || theme
   },
+    React.createElement('span', { ref: pageStartRef, tabIndex: -1 }),
     // Skip link: first Tab stop, jumps past header and sidebar
     React.createElement('a', {
       href: '#main', className: 'mx-skip-link',
@@ -6732,7 +6769,8 @@ function __maerminMount() {
   // post-unlock, so encrypted data is already hydrated and readable). A
   // pending migration first gets an encrypted copy of the data (P4-0); when
   // that copy cannot be written, the migrations wait for the next load.
-  const PM = window.MaerminPreMigration;
+  // The public demo keeps its sample data in memory: nothing to copy first.
+  const PM = window.MaerminPublicDemo && window.MaerminPublicDemo.active ? null : window.MaerminPreMigration;
   if (PM && window.MaerminMigrations) {
     PM.guardedRun().catch((e) => console.error('[migrations]', e)).then(start);
     return;
