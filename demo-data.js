@@ -417,8 +417,8 @@
     return {
       maermin_budget: { v: 1, categories: [], rules: [], txs, budgets: { housing: 1200, utilities: 140, groceries: 350, restaurants: 80, transport: 60, subscriptions: 20, insurance: 70, shopping: 75 } },
       maermin_watchlist: [
-        { id: 'demo-w-1', symbol: 'tsla', displaySymbol: 'TSLA', category: 'stocks', targetPrice: 210, note: null, addedAt: monthDay(3, 5) },
-        { id: 'demo-w-2', symbol: 'azn.l', displaySymbol: 'AZN.L', category: 'stocks', targetPrice: 120, note: null, addedAt: monthDay(2, 12) },
+        { id: 'demo-w-1', symbol: 'tsla', displaySymbol: 'TSLA', category: 'stocks', targetPrice: 300, note: null, addedAt: monthDay(3, 5) },
+        { id: 'demo-w-2', symbol: 'azn.l', displaySymbol: 'AZN.L', category: 'stocks', targetPrice: 150, note: null, addedAt: monthDay(2, 12) },
         { id: 'demo-w-3', symbol: 'eth', displaySymbol: 'ETH', category: 'crypto', targetPrice: 2800, note: null, addedAt: monthDay(1, 20) }
       ],
       maermin_savings_plans: PLAN.map(([symbol, , , , amount]) => ({ id: 'demo-plan-' + symbol, symbol, amount, frequency: 'monthly', category: 'stocks', startDate: '2023-10-03', endDate: null,
