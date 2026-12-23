@@ -148,9 +148,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var att = React.useMemo(function () {
       try {
         return VA.compute(props.transactions, props.series, { start: VA.periodStart(period, today, props.transactions), today: today,
-          exchangeRate: props.exchangeRate, fxAt: props.fxAt, live: props.live, splits: props.splits, clearings: props.clearings || {} });
+          exchangeRate: props.exchangeRate, fxAt: props.fxAt, live: props.live, splits: props.splits, events: props.events, clearings: props.clearings || {} });
       } catch (err) { return null; }
-    }, [props.transactions, props.series, props.clearings, props.live, props.splits, props.exchangeRate, props.fxAt, period, today]);
+    }, [props.transactions, props.series, props.clearings, props.live, props.splits, props.events, props.exchangeRate, props.fxAt, period, today]);
 
     // a held fund: its full Yahoo history through the Worker when there is one
     // (its own closes start a week before the first purchase), else its own closes

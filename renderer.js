@@ -331,13 +331,16 @@ function InvestmentTracker() {
   const clearingByPf = useMemo(() => {
     const L = window.MaerminLedger, out = {};
     if (!L || !L.clearingBalance) return out;
+    // cash received in a merger is on the account too (not booked by hand)
+    const CA = window.MaerminCorporateActions, ids = new Set((transactions || []).map((tx) => tx && tx.id));
+    const cashTx = (transactions || []).concat((CA ? CA.adjust(transactions || []) : []).filter((tx) => tx && tx.caEventId && tx.type === 'dividend' && !ids.has(tx.id)));
     (portfolios || []).forEach((p) => {
       const c = p && p.clearing;
       if (!c || !c.enabled) return;
-      try { out[p.id] = L.clearingBalance(transactions, p.id, { opening: c.openingBalance, openingDate: c.openingDate, exchangeRate, fxAt }); } catch (e) {}
+      try { out[p.id] = L.clearingBalance(cashTx, p.id, { opening: c.openingBalance, openingDate: c.openingDate, exchangeRate, fxAt }); } catch (e) {}
     });
     return out;
-  }, [portfolios, transactions, exchangeRate, fxAt]);
+  }, [portfolios, transactions, exchangeRate, fxAt, corpActionsRev]);
   // P5-2.8: every portfolio's securities value (the Portfolios view's numbers)
   // and the balance of its cash account - buying power and allocation by broker
   const pfAllocation = useMemo(() => {
@@ -946,6 +949,11 @@ function InvestmentTracker() {
     try { types = (GT && GT.loadFundTypes) ? GT.loadFundTypes() : {}; } catch (e) {}
     return (!!types[sym] && types[sym] !== 'none') || !!(LT && LT.isFundCandidate && LT.isFundCandidate(sym, name));
   };
+  // Also the symbols the holdings have after a merger, rename or spin-off.
+  const closesTx = useMemo(() => {
+    const CA = window.MaerminCorporateActions;
+    return CA && CA.withSuccessors ? CA.withSuccessors(historyTx) : historyTx;
+  }, [historyTx, corpActionsRev]);
   const demoCloses = () => (window.MaerminDemo && window.MaerminDemo.closeHistory) ? window.MaerminDemo.closeHistory(window.MaerminUtils.todayISO()) : null;
   const [closeHistory, setCloseHistory] = useState(() => !window.MaerminCloseHistory ? null : demoMode ? demoCloses() : window.MaerminCloseHistory.load());
   const closeStoreRef = useRef(closeHistory);
@@ -959,7 +967,7 @@ function InvestmentTracker() {
     // suffixes (EUNL -> EUNL.DE) the history needs, and it gets the first go at
     // the Worker's and CoinGecko's request limits.
     if (!CH || demoMode || !lastRefresh) return;
-    const need = CH.need(historyTx, { yearStart: isTaxFund });
+    const need = CH.need(closesTx, { yearStart: isTaxFund });
     const keys = Object.keys(need);
     if (!keys.length) return;
     const rawBase = (marketWorker || '').trim().replace(/\/$/, '');
@@ -974,7 +982,7 @@ function InvestmentTracker() {
     let suffixCache = {};
     try { suffixCache = JSON.parse(localStorage.getItem('maermin_symbol_suffix') || '{}') || {}; } catch (e) {}
     CH.sync({
-      transactions: historyTx, store: closeStoreRef.current || CH.load(), workerBase, suffixCache, yearStart: isTaxFund,
+      transactions: closesTx, store: closeStoreRef.current || CH.load(), workerBase, suffixCache, yearStart: isTaxFund,
       // live EUR price: a Yahoo coin pair far off it is another coin
       priceOf: (sym) => { const s = String(sym || ''); return prices[s] || prices[s.toLowerCase()] || prices[s.toUpperCase()] || 0; }
     }).then((res) => {
@@ -998,7 +1006,7 @@ function InvestmentTracker() {
       closeStoreRef.current = res.store;
       setCloseHistory(res.store);
     }).catch(() => { closeSyncRef.current.busy = false; });
-  }, [historyTx, marketWorker, demoMode, lastRefresh, closeTick]);
+  }, [closesTx, marketWorker, demoMode, lastRefresh, closeTick]);
 
   // PLAN-EQUITY Package 2: past tranches of a schedule become vest events from
   // the close and FX history (FMV and rates of the day); future ones stay
@@ -1072,7 +1080,8 @@ function InvestmentTracker() {
   // the value-change attribution (P5-2.1) read the same ones.
   const pathInputs = useMemo(() => {
     const CH = window.MaerminCloseHistory, live = {}, splits = {};
-    if (!CH) return { live, splits };
+    let events = null; // mergers, renames and spin-offs, with the splits (their order matters)
+    if (!CH) return { live, splits, events };
     Object.keys(closeSeriesEUR).forEach((k) => {
       const sym = k.slice(k.indexOf('|') + 1);
       const p = fetchedPrices[sym] > 0 ? fetchedPrices[sym] : fetchedPrices[sym.toLowerCase()];
@@ -1084,8 +1093,10 @@ function InvestmentTracker() {
         const k = CH.keyOf(a.category, a.symbol);
         (splits[k] = splits[k] || []).push({ date: a.date, num: a.num, den: a.den });
       });
+      const evs = (CA && CA.loadEvents && CA.loadEvents().events) || [];
+      if (evs.length) events = { actions: CA.load().actions, events: evs };
     } catch (e) {}
-    return { live, splits };
+    return { live, splits, events };
   }, [closeSeriesEUR, fetchedPrices, corpActionsRev]);
   const buildValuePath = (txs, clearing, extra) => {
     const VP = window.MaerminValuePath, CH = window.MaerminCloseHistory;
@@ -1093,7 +1104,7 @@ function InvestmentTracker() {
     try {
       // P5-1.4: with a clearing account the daily value includes its cash
       // P5-2.5: extra.gross = taxes and fees as money taken out (Analysis → Returns)
-      return VP.build(txs, closeSeriesEUR, { today: window.MaerminUtils.todayISO(), exchangeRate, fxAt, live: pathInputs.live, splits: pathInputs.splits, clearing: clearing || null, gross: !!(extra && extra.gross) });
+      return VP.build(txs, closeSeriesEUR, { today: window.MaerminUtils.todayISO(), exchangeRate, fxAt, live: pathInputs.live, splits: pathInputs.splits, events: pathInputs.events, only: (extra && extra.only) || null, clearing: clearing || null, gross: !!(extra && extra.gross) });
     } catch (e) { console.warn('[HISTORY] value path failed:', e && e.message); return null; }
   };
   // P5-2.2: held funds with a daily close history (replay targets). A fund =
@@ -3891,12 +3902,12 @@ function InvestmentTracker() {
             }),
             // P5-2.1: profit by source over the same daily closes as the value path
             window.MaerminValueAttribution && React.createElement(window.MaerminValueAttribution.Panel, {
-              transactions: activeTransactions, series: closeSeriesEUR, live: pathInputs.live, splits: pathInputs.splits,
+              transactions: activeTransactions, series: closeSeriesEUR, live: pathInputs.live, splits: pathInputs.splits, events: pathInputs.events,
               clearings: returnsClearings, exchangeRate, fxAt, theme: currentTheme, formatPrice, privacy: privacyMode
             }),
             // P5-2.2: the same money in and out replayed into an index or a held fund
             window.MaerminBenchmarkReplay && React.createElement(window.MaerminBenchmarkReplay.Panel, {
-              transactions: activeTransactions, series: closeSeriesEUR, live: pathInputs.live, splits: pathInputs.splits,
+              transactions: activeTransactions, series: closeSeriesEUR, live: pathInputs.live, splits: pathInputs.splits, events: pathInputs.events,
               clearings: returnsClearings, exchangeRate, fxAt, workerUrl: viewWorkerUrl, funds: heldFunds, theme: currentTheme, privacy: privacyMode
             }),
             React.createElement(window.MaerminAnalyticsViews.BenchmarkPanel, {

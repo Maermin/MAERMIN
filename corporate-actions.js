@@ -344,6 +344,96 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     });
   }
 
+  // ---- the daily value path ---------------------------------------------------
+  function keyFor(category, symbol) { return String(category || 'crypto') + '|' + String(symbol || '').trim().toUpperCase(); }
+
+  // PURE. Raw rows plus the rows as the holdings they became, so the close
+  // history of a new symbol is fetched back to the first purchase.
+  function withSuccessors(transactions, state, eventState) {
+    var ev = eventState === undefined ? loadEvents() : normalizeEvents(eventState);
+    if (!Array.isArray(transactions) || !ev.events.length) return transactions;
+    return transactions.concat(adjust(transactions, state === undefined ? load() : state, ev).filter(function (tx) { return transactions.indexOf(tx) === -1; }));
+  }
+
+  // PURE. What a daily walk (value-path.js, value-attribution.js) needs to go
+  // through a merger, rename or spin-off without a break: rows and closes under
+  // the symbol the holding has today, all in today's units.
+  //   merger, rename   the old share's own closes count until the date, in new
+  //                    units. Without them: a rename uses the new symbol's older
+  //                    closes (the same share), a merger none (another company),
+  //                    so the holding is carried at cost until the date.
+  //   spin-off         before the date every trade and close of the parent is
+  //                    split into parent (1 - costShare) and child (costShare),
+  //                    so nothing jumps on the date. costShare is the split of
+  //                    the market value, which is how the cost is divided.
+  // events: { actions, events }. clearing: one clearingBalance() result or a
+  // map of them; the cash of a trade moves to the new key with it.
+  // → { rows, series, clearing } or null when no event is recorded (the caller
+  // goes on as before).
+  function pathView(transactions, series, events, clearing) {
+    var evs = normalizeEvents(events).events;
+    if (!evs.length) return null;
+    var steps = normalize(events).actions.map(function (a) { return { date: a.date, rank: 0, split: a }; })
+      .concat(evs.map(function (e) { return { date: e.date, rank: 1, ev: e }; }));
+    steps.sort(function (a, b) { return a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.rank - b.rank; });
+    var rows = (transactions || []).slice(), out = Object.assign({}, series || {}), cash = clearing;
+    function mapCash(fn) {
+      if (!cash) return;
+      var one = function (c) { return c && Array.isArray(c.events) ? Object.assign({}, c, { events: [].concat.apply([], c.events.map(fn)) }) : c; };
+      if (Array.isArray(cash.events)) { cash = one(cash); return; }
+      var next = {};
+      Object.keys(cash).forEach(function (k) { next[k] = one(cash[k]); });
+      cash = next;
+    }
+    // a close taken over from another share is marked (c[2]): the source does
+    // not adjust it for later splits of the new one
+    function setCloses(k, closes) { out[k] = Object.assign({}, out[k], { closes: closes }); }
+    function closesOf(k) { return (out[k] && Array.isArray(out[k].closes)) ? out[k].closes : []; }
+    steps.forEach(function (s) {
+      if (s.split) {
+        rows = applySplit(rows, s.split);
+        var sk = keyFor(s.split.category, s.split.symbol), sf = s.split.num / s.split.den;
+        if (closesOf(sk).some(function (c) { return c[2]; })) setCloses(sk, closesOf(sk).map(function (c) { return c[2] && c[0] < s.date ? [c[0], c[1] / sf, true] : c; }));
+        return;
+      }
+      var ev = s.ev, from = keyFor(ev.category, ev.symbol), to = keyFor(ev.category, ev.newSymbol), f = ev.num / ev.den;
+      if (rows.some(function (tx) { return tx && tx.caEventId === ev.id && tx.type === 'buy'; })) return; // child lots are there already
+      var had = rows.some(function (tx) { return isTrade(tx) && keyFor(tx.category, tx.symbol) === to && before(tx, ev.date); });
+      if (!rows.some(function (tx) { return isTrade(tx) && sameAsset(tx, ev) && before(tx, ev.date); })) return;
+      var own = closesOf(to), old = closesOf(from).filter(function (c) { return c[0] < ev.date; });
+      if (ev.kind === 'spinoff') {
+        var cs = ev.costShare, next = [];
+        rows.forEach(function (tx) {
+          if (!isTrade(tx) || !sameAsset(tx, ev) || !before(tx, ev.date) || !(cs > 0)) { next.push(tx); return; }
+          var q = parseFloat(tx.quantity) || 0, p = parseFloat(tx.price) || 0, fees = parseFloat(tx.fees) || 0;
+          next.push(Object.assign({}, tx, { price: p * (1 - cs), fees: fees * (1 - cs) }));
+          next.push(Object.assign({}, tx, { id: String(tx.id) + '~' + ev.id, symbol: ev.newSymbol, symbolName: ev.newName || '', quantity: q * f, price: p * cs / f, fees: fees * cs }));
+        });
+        rows = next;
+        if (cs > 0) {
+          if (old.length) setCloses(from, closesOf(from).map(function (c) { return c[0] < ev.date ? [c[0], c[1] * (1 - cs), c[2]] : c; }));
+          if (own.length && old.length && !had) setCloses(to, old.map(function (c) { return [c[0], c[1] * cs / f, true]; }).concat(own.filter(function (c) { return c[0] >= ev.date; })));
+          mapCash(function (e) {
+            if (!e || e.kind !== 'trade' || e.key !== from || !(e.d < ev.date)) return [e];
+            return [Object.assign({}, e, { amount: e.amount * (1 - cs), cost: (e.cost || 0) * (1 - cs) }), Object.assign({}, e, { key: to, amount: e.amount * cs, cost: (e.cost || 0) * cs })];
+          });
+        }
+        return;
+      }
+      rows = applyEvent(rows, ev).map(function (tx) {
+        return tx && !isTrade(tx) && sameAsset(tx, ev) && before(tx, ev.date) ? renamed(tx, ev) : tx; // payouts follow the holding
+      });
+      if (own.length && !(had && ev.kind === 'merger')) {
+        // the new share held before a merger as well: one price per symbol and day, its own
+        var first = old.length ? old[0][0] : '';
+        var early = ev.kind === 'merger' ? [] : own.filter(function (c) { return c[0] < (first || ev.date); });
+        setCloses(to, early.concat(old.map(function (c) { return [c[0], c[1] / f, true]; }), own.filter(function (c) { return c[0] >= ev.date; })));
+      }
+      mapCash(function (e) { return [e && e.key === from && e.d < ev.date ? Object.assign({}, e, { key: to }) : e]; });
+    });
+    return { rows: rows, series: out, clearing: cash };
+  }
+
   // ---- localStorage helpers (browser only) ---------------------------------
   function store() { return (typeof localStorage !== 'undefined') ? localStorage : null; }
 
@@ -559,6 +649,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     listFor: listFor,
     detectForSymbol: detectForSymbol,
     EVENTS_KEY: EVENTS_KEY,
+    withSuccessors: withSuccessors,
+    pathView: pathView,
     normalizeEvents: normalizeEvents,
     loadEvents: loadEvents,
     saveEvents: saveEvents,

@@ -11,6 +11,10 @@
 //     opts:   { today, exchangeRate, fxAt, usdRates,
 //               live:   { key: eur }            today's quote (replaces today's close)
 //               splits: { key: [{ date, num, den }] }   the RECORDED corporate actions
+//               events: { actions, events }     recorded splits, mergers, renames and
+//                       spin-offs (MaerminCorporateActions.pathView); with an event
+//                       they replace `splits`
+//               only:   key → the path of this holding alone
 //               gross:  true → taxes and fees count as money taken out, not
 //                       as a loss (P5-2.5; withholding, trade fees, tax and
 //                       fee bookings and their refunds) }
@@ -79,6 +83,10 @@
     opts = opts || {};
     series = series || {};
     var today = ymd(opts.today) || (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
+    var CA = (typeof window !== 'undefined' && window.MaerminCorporateActions) || (typeof require === 'function' ? require('./corporate-actions.js') : null);
+    var view = opts.events && CA ? CA.pathView(transactions, series, opts.events, opts.clearing) : null;
+    if (view) { transactions = view.rows; series = view.series; opts = Object.assign({}, opts, { splits: null, clearing: view.clearing }); }
+    if (opts.only) transactions = (transactions || []).filter(function (tx) { return tx && keyOf(tx) === opts.only; });
     var live = opts.live || {};
     var out = { twr: null, annualized: null, start: null, end: null, days: 0, points: [], covered: [], missing: [], carried: [] };
 

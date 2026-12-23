@@ -157,19 +157,22 @@ function PositionDetailModal({ position, transactions, prices, theme, formatPric
   if (!position) return null;
 
   // Filter transactions for this position
-  const posTxs = useMemo(() => {
-    return (transactions || []).filter(tx => {
-      const tSym = (tx.symbol || '').toLowerCase().trim();
-      const pSym = (position.sym || '').toLowerCase().trim();
-      return tSym === pSym && (tx.category || 'crypto') === position.cat;
-    }).sort((a, b) => new Date(a.date) - new Date(b.date));
+  // adjTxs: with splits, mergers, renames and spin-offs applied, as the position
+  // itself is built; posTxs: the same bookings as they were entered.
+  const { posTxs, adjTxs } = useMemo(() => {
+    const CA = window.MaerminCorporateActions, all = transactions || [];
+    const mine = tx => (tx.symbol || '').toLowerCase().trim() === (position.sym || '').toLowerCase().trim() && (tx.category || 'crypto') === position.cat;
+    const byDate = (a, b) => new Date(a.date) - new Date(b.date);
+    const adj = (CA ? CA.adjust(all) : all).filter(mine);
+    const ids = new Set(adj.filter(tx => tx.caOrigSymbol).map(tx => tx.id));
+    return { posTxs: all.filter(tx => mine(tx) || (tx.id != null && ids.has(tx.id))).sort(byDate), adjTxs: adj.sort(byDate) };
   }, [transactions, position]);
 
   // Compute metrics
   const metrics = useMemo(() => {
     let totalBought = 0, totalSold = 0, totalInvested = 0, totalFees = 0;
     let firstBuyDate = null;
-    posTxs.forEach(tx => {
+    adjTxs.forEach(tx => {
       const qty = parseFloat(tx.quantity) || 0;
       const price = parseFloat(tx.price) || 0;
       const fees  = parseFloat(tx.fees) || 0;
@@ -194,12 +197,12 @@ function PositionDetailModal({ position, transactions, prices, theme, formatPric
     const cagr         = calcCAGR(position.amount * avgCost, currentValue, firstBuyDate);
 
     return { totalBought, totalSold, totalInvested, totalFees, avgCost, currentPrice, currentValue, unrealizedPL, unrealizedPct, cagr, firstBuyDate };
-  }, [posTxs, prices, position]);
+  }, [adjTxs, prices, position]);
 
   // P5-2.4: this holding's own daily value path → its monthly returns heatmap
   const posPath = useMemo(() => {
-    if (!buildPath || !closeSeries || !posTxs.length) return null;
-    const p = buildPath(posTxs);
+    if (!buildPath || !closeSeries || !adjTxs.length) return null;
+    const p = buildPath(transactions, null, { only: window.MaerminCloseHistory.keyOf(position.cat, position.sym) });
     return p && p.points && p.points.length > 1 ? p : null;
   }, [posTxs, closeSeries]);
 
