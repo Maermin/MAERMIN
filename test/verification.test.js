@@ -192,10 +192,11 @@ console.log('Vorabpauschale:');
   const opt = (year) => ({ year, jurisdiction: 'de', exchangeRate: 1, germanTax: GT, taxSettings: S, vapRecords: recs, fundTypes: { VWCE: 'aktienfonds' }, dividendEvents: [], taxOverrides: {} });
   ok('VAP of value year 2025 is not taxed in 2025', near(TR.build(txs, opt(2025)).summary.germanDetail.vorabpauschaleTaxable, 0));
   ok('VAP of value year 2025 is taxed in 2026 after Teilfreistellung (70)', near(TR.build(txs, opt(2026)).summary.germanDetail.vorabpauschaleTaxable, 70));
-  // credit per unit: 200 units held at end of 2025, sell 50 of the 2020 lot in 2026 -> 100 * 50/200 = 25
+  // credit per lot (sec. 18 (2) InvStG): the 100 units of 2020 carry 12/12, the 100 of July 2025 6/12
+  // -> 50 units of the 2020 lot sold in 2026: 100 * 50 / (100 + 50) = 33.33
   const sell = txs.concat([{ type: 'sell', category: 'stocks', symbol: 'VWCE', quantity: 50, price: 140, currency: 'EUR', date: '2026-03-02' }]);
   const rep = TR.build(sell, opt(2026));
-  ok('VAP credit pro-rated per unit sold (25)', near(rep.summary.germanDetail.vapCreditTotal, 25));
+  ok('VAP credit follows the twelfths of each lot (33.33)', near(rep.summary.germanDetail.vapCreditTotal, 100 / 3));
   // a lot bought AFTER the record's year end gets no credit
   ok('no credit for a lot acquired after the recorded year',
     near(TR.vapCreditForLot(sell, recs, { symbol: 'VWCE', quantity: 10, acquisitionDate: '2026-01-05', disposalDate: '2026-03-02' }), 0));
