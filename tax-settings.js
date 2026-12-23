@@ -183,6 +183,15 @@
     var v = overrides && overrides[String(symbol || '').toUpperCase() + '|class'];
     return (v === 'private' || v === 'capital') ? v : null;
   }
+  // Xetra-Gold is a claim to physical gold, not a share or a bond: the Federal
+  // Fiscal Court treats a sale as a private sale (BFH, 12 May 2015, VIII R 35/14
+  // and VIII R 4/15). Other gold papers depend on their terms and are not guessed.
+  function isGoldClaim(symbol, name) {
+    return /^(4GLD(\.[A-Z]+)?|DE000A0S9GB0|A0S9GB)$/i.test(String(symbol || '').trim()) || /xetra[\s-]*gold/i.test(String(name || ''));
+  }
+  function defaultTaxClass(category, symbol, name) {
+    return category === 'crypto' || category === 'skins' || category === 'commodities' || (category === 'stocks' && isGoldClaim(symbol, name)) ? 'private' : 'capital';
+  }
   function saveTaxClass(symbol, cls) {
     var map = loadOverrides();
     var key = String(symbol || '').toUpperCase() + '|class';
@@ -205,6 +214,8 @@
     saveOverride: saveOverride,
     positionOverride: positionOverride,
     taxClassOf: taxClassOf,
+    isGoldClaim: isGoldClaim,
+    defaultTaxClass: defaultTaxClass,
     saveTaxClass: saveTaxClass
   };
   if (typeof window !== 'undefined') window.MaerminTaxSettings = api;

@@ -281,7 +281,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var classOverrides = (TSm && TSm.loadOverrides) ? TSm.loadOverrides() : {};
     var commoditySeen = {};
     var commodityRows = [];
-    ((props.portfolio || {}).commodities || []).forEach(function (p) {
+    var goldHeld = transactions.filter(function (tx) { return tx && tx.category === 'stocks' && TSm && TSm.isGoldClaim && TSm.isGoldClaim(tx.symbol, tx.symbolName); })
+      .map(function (tx) { return { symbol: tx.symbol, name: tx.symbolName }; });
+    ((props.portfolio || {}).commodities || []).concat(goldHeld).forEach(function (p) {
       var s = String(p.symbol || p.name || '').toUpperCase();
       if (!s || commoditySeen[s]) return;
       commoditySeen[s] = true;
@@ -442,6 +444,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
               e('option', { value: 'private' }, __('gtPhysical', 'Physical - private sale (sec. 23, tax-free after 1 year)')),
               e('option', { value: 'capital' }, __('gtSecurity', 'Security, e.g. ETC/ETF - capital income (sec. 20)'))));
         }))) : null,
+
+      detail && detail.cryptoIncome && window.MaerminTaxReport ? e('p', { 'data-testid': 'gt-crypto-income', role: 'status', className: ['ui-callout', 'ui-callout--warn'].join(' ') },
+        window.MaerminTaxReport.cryptoIncomeText(detail.cryptoIncome, amt(detail.cryptoIncome.value))) : null,
 
       detail && e('div', { className: 'ui-gt-detail' },
         e('h4', { className: 'ui-sublabel' }, __('gtComputation', 'Computation (statutory order)')),

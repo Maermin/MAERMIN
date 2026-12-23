@@ -202,6 +202,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (p.taxPot && pots[p.taxPot]) return p.taxPot;
       var cls = str(p.assetClass || p.category);
       if (cls === 'crypto') return 'crypto';
+      // Xetra-Gold is a private sale (tax-settings.js), so it is in no capital pot
+      var TSm = (typeof window !== 'undefined' && window.MaerminTaxSettings) || null;
+      if (cls === 'stocks' && TSm && TSm.isGoldClaim(p.symbol, p.name)) return 'crypto';
       if (cls === 'stocks' && !p.isFund) return 'stocks';
       return 'other';
     }
