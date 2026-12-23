@@ -358,6 +358,7 @@
     enabled: function () { return !motionOff(); }
   };
 
-  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  // 'interactive' is too early: deferred scripts after this one still have to run.
+  if (doc.readyState === 'complete') boot();
+  else doc.addEventListener('DOMContentLoaded', boot);
 })();

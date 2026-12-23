@@ -170,8 +170,8 @@ ${cdnTags}
     <div class="loader"></div>
   </div>
   <div id="root"></div>
-  <script src="maermin.min.js"></script>
-  <script src="boot.js"></script>
+  <script defer src="maermin.min.js"></script>
+  <script defer src="boot.js"></script>
 </body>
 </html>
 `;

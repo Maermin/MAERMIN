@@ -583,6 +583,8 @@
     }
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  // Deferred scripts run while readyState is already 'interactive': only
+  // 'complete' means that the dictionary and prefs after this file are there.
+  if (document.readyState === 'complete') init();
+  else document.addEventListener('DOMContentLoaded', init);
 })();
