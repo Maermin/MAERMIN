@@ -691,7 +691,7 @@ const BROKERS = [
   { id: 'interactiveBrokers', name: 'Interactive Brokers',  hint: 'Activity Statement CSV',       category: 'Broker' },
   { id: 'coinbase',           name: 'Coinbase',             hint: 'Standard CSV export', hintKey: 'bhStandard', category: 'Crypto' },
   { id: 'binance',            name: 'Binance',              hint: 'Trade History CSV',            category: 'Crypto' },
-  { id: 'kraken',             name: 'Kraken',               hint: 'Ledger CSV',                   category: 'Crypto' },
+  { id: 'kraken',             name: 'Kraken',               hint: 'Trades CSV',                   category: 'Crypto' },
   { id: 'generic',            name: 'Other / Manual',       hint: 'MAERMIN standard CSV / JSON', hintKey: 'bhMaermin',  category: 'Other' },
 ];
 
@@ -1039,6 +1039,9 @@ function BrokerImportWizard({ theme, t, addToast, onImport, existing, workerUrl,
       // Smart mapping preview (window.MaerminImportMapping).
       mp && (function () {
         const reqMissing = (window.MaerminImportMapping.REQUIRED || []).filter(f => !mapping || !mapping[f]);
+        const warningList = (mp.warnings || []).length > 0 ? h('ul', { role: 'status', className: 'ui-bi-warnings' },
+          mp.warnings.slice(0, 8).map((w, i) => h('li', { key: i }, w)),
+          mp.warnings.length > 8 && h('li', { key: 'more' }, __('andNMore', '… and {n} more', { n: mp.warnings.length - 8 }))) : null;
         const missing = (field) => window.MaerminImportMapping.REQUIRED.indexOf(field) !== -1 && (!mapping || !mapping[field]);
         return h('div', { className: 'ui-bi-step' },
           // Summary chips: broker + counts.
@@ -1055,9 +1058,8 @@ function BrokerImportWizard({ theme, t, addToast, onImport, existing, workerUrl,
             mp.format
               ? h('div', null, __('biTrackerRules', 'Purchases and inbound deliveries become buys at their price before fees (taxes on a purchase count as costs). Sales become sells; tax withheld on a sale goes to the note, not into the cost basis. Dividends are booked gross with the foreign tax as withholding tax. Deposits, withdrawals, fees, taxes, refunds and interest charges become cash bookings. Interest on cash, transfers between your own accounts and outbound deliveries are not booked; the skipped list says why.'))
               : h('div', null, __('biCtRules', 'Trades become buys and sells (a coin-to-coin trade is a sale plus a purchase at the recorded value). Income, staking, mining and airdrops are buys at their market value. Deposits and withdrawals between your own wallets are not booked') + (mp.stats.transfers ? ' ' + __('biInThisFile', '({n} in this file)', { n: mp.stats.transfers }) : '') + __('biCtRulesEnd', '; the skipped list says why each row was left out.')),
-            (mp.warnings || []).length > 0 && h('ul', { role: 'status', className: 'ui-bi-warnings' },
-              mp.warnings.slice(0, 8).map((w, i) => h('li', { key: i }, w)),
-              mp.warnings.length > 8 && h('li', { key: 'more' }, __('andNMore', '… and {n} more', { n: mp.warnings.length - 8 })))),
+            warningList),
+          !mp.fixedFormat && warningList && h('div', { 'data-testid': 'import-warnings', className: ['ui-callout', 'ui-callout--warn'].join(' ') }, warningList),
 
           // Editable column → field mapping.
           !mp.fixedFormat && h('div', { className: 'ui-taxp__box' },
