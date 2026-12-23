@@ -502,7 +502,12 @@
     /** Lock now (wipes key, re-shows unlock screen via onLock). */
     lock: function () { if (Vault) Vault.lock(); },
     /** Lock + reload to a clean state. */
-    logout: function () { if (Vault) Vault.lock(); window.location.reload(); },
+    logout: function () {
+      if (Vault) Vault.lock();
+      // the final save first (it was started by lock()), at most five seconds
+      var go = function () { window.location.reload(); };
+      Promise.race([Vault && Vault.lockSettled ? Vault.lockSettled() : Promise.resolve(), new Promise(function (r) { setTimeout(r, 5000); })]).then(go, go);
+    },
     /** Change the access password. Only the password wrapping of the data key
      *  changes (MaerminVault.setPassword): stored data, exchange credentials,
      *  passkey, recovery code, auto-lock and the sync account stay valid. */
@@ -522,7 +527,7 @@
      *  longer open anything written after this. The recovery code and passkey
      *  are dropped (set them up again); sync moves to a new account. */
     rotateKey: function (password) {
-      var EX = window.MaerminExchangeSync, PM = window.MaerminPreMigration, SY = window.MaerminSync, AG = window.MaerminAggregators;
+      var EX = window.MaerminExchangeSync, PM = window.MaerminPreMigration, SY = window.MaerminSync, AG = window.MaerminAggregators, AT = window.MaerminAttachments;
       var creds = {}, aggCreds = {}, copy = null, syncOn = !!(SY && SY.isConfigured && SY.isConfigured());
       return Promise.all([
         EX && EX.exportAllCredentials ? EX.exportAllCredentials() : {},
@@ -534,9 +539,16 @@
         return Vault.verifyPassword(password);
       }).then(function (good) {
         if (!good) throw new Error('bad-password');
-        return syncOn && SY.retireAccount ? SY.retireAccount() : null;
-      }).then(function () { return Vault.prepareRotation(password); })
-        .then(function (h) { return Storage && Storage.rekey ? Storage.rekey(h) : (h.commit(), h); })
+        if (Storage && Storage.damagedKeys && Storage.damagedKeys().length) throw new Error('damaged-data');
+        return Vault.prepareRotation(password);
+      }).then(function (h) {
+        // The attached documents are copied under the new key first: when that
+        // fails (storage full), nothing has changed yet - sync included.
+        return (AT && AT.stageRekey ? AT.stageRekey(h) : Promise.resolve())
+          .then(function () { return syncOn && SY.retireAccount ? SY.retireAccount() : null; })
+          .then(function () { return Storage && Storage.rekey ? Storage.rekey(h) : (h.commit(), h); });
+      }).then(function () { return AT && AT.finishRekey ? AT.finishRekey() : null; },
+        function (e) { var fail = function () { throw e; }; return AT && AT.finishRekey ? AT.finishRekey().then(fail, fail) : fail(); })
         .then(function () {
           return Promise.all([
             EX && EX.importAllCredentials ? EX.importAllCredentials(creds) : null,
