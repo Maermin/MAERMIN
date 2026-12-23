@@ -201,6 +201,25 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return q > 1e-9 ? q : 0;
   }
 
+  // Coins received as staking, mining or similar income (CoinTracking books them
+  // as purchases at their value and keeps the kind in the note). They are income
+  // under sec. 22 no. 3 EStG, which this report does not compute, so it names them.
+  var CRYPTO_INCOME = /^CoinTracking · (staking|mining( \(commercial\))?|masternode|minting|lending income|interest income|zinseinnahme|zinsen|reward ?\/ ?bonus|belohnung ?\/ ?bonus)( ·|$)/i;
+  function cryptoIncome(txs, year, rate, fxAt) {
+    var out = { count: 0, value: 0, noValue: 0 };
+    (txs || []).forEach(function (tx) {
+      if (!tx || tx.type !== 'buy' || tx.category !== 'crypto' || ymd(tx.date).slice(0, 4) !== String(year) || !CRYPTO_INCOME.test(String(tx.notes || ''))) return;
+      var v = toBase(num(tx.quantity) * num(tx.price), tx.currency, rate, tx.date, fxAt);
+      out.count++;
+      if (v > 0) out.value += v; else out.noValue++;
+    });
+    return out.count ? out : null;
+  }
+  function cryptoIncomeText(c, amount) {
+    return __('trCryptoIncome', 'Not included: {n} {n:receipt|receipts} of staking, mining or similar crypto income, worth {amount} when received. In Germany this is usually other income (sec. 22 no. 3 EStG) and taxable once all such income of the year reaches 256 €.', { n: c.count, amount: amount })
+      + (c.noValue ? ' ' + __('trCryptoIncomeNoValue', '{n} of them {n:has|have} no value in the file, so the sum is too low.', { n: c.noValue }) : '');
+  }
+
   // Vorabpauschale credit for one disposal lot (see build()).
   function vapCreditForLot(txs, vapRecords, d) {
     var bySym = (vapRecords && vapRecords[d.symbol]) || {};
@@ -494,16 +513,17 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         var kapDividends = dividends.map(function (d) {
           return { symbol: d.symbol, gross: d.gross, withholding: (fundTypes[d.symbol] && fundTypes[d.symbol] !== 'none') || isFund(d.symbol) || isGerman(d.symbol) ? 0 : d.withholding };
         });
-        var potOf = function (d) { return (d.category === 'stocks' && !isFund(d.symbol, d.symbolName)) ? 'shares' : 'other'; };
-        // Private sales (sec. 23 EStG): crypto, CS2 skins and physical
-        // commodities by default; a per-symbol class override ("SYMBOL|class"
+        var CLS = (typeof window !== 'undefined' && window.MaerminTaxSettings) || require('./tax-settings.js');
+        var potOf = function (d) { return (d.category === 'stocks' && !CLS.isGoldClaim(d.symbol, d.symbolName || nameOf[d.symbol]) && !isFund(d.symbol, d.symbolName)) ? 'shares' : 'other'; };
+        // Private sales (sec. 23 EStG): crypto, CS2 skins, physical
+        // commodities and Xetra-Gold by default; a per-symbol class override ("SYMBOL|class"
         // in the overrides store) moves e.g. a gold ETC to capital income or
         // any other non-crypto position into sec. 23.
         var isPrivateSale = function (d) {
           if (d.category === 'crypto') return true;
           var cls = posOverrides[String(d.symbol || '').toUpperCase() + '|class'];
           if (cls === 'private' || cls === 'capital') return cls === 'private';
-          return d.category === 'skins' || d.category === 'commodities';
+          return CLS.defaultTaxClass(d.category, d.symbol, d.symbolName || nameOf[d.symbol]) === 'private';
         };
         // The override is THE taxable amount of the symbol for the year, so it
         // is applied once - FIFO emits one row per lot matched and per sale,
@@ -581,6 +601,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         germanDetail = Object.assign({}, capital, {
           crypto: { netShortTermGains: cryptoShort, exemptLongTermGains: cryptoExempt, freigrenze: freigrenze, taxable: cryptoTaxable, estimatedTax: cryptoTax,
             carryIn: carryIn.private, carryUsed: priv.used, method: perWallet ? 'fifo-wallet' : 'fifo' },
+          cryptoIncome: cryptoIncome(txs, year, rate, fxAt),
           depotsLabel: depotLabel(depots, portfolioList(opts)),
           carryIn: carryIn,
           carryUsed: { shares: (capital.carryUsed || {}).shares || 0, other: (capital.carryUsed || {}).other || 0, private: priv.used },
@@ -641,7 +662,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   // Losses are shown negative; value(v) formats for the PDF or passes the
   // number through for Excel.
   function carryRows(g, value) {
-    var method = (g.depotsLabel ? [[g.depotsLabel, '']] : []).concat(g.crypto && g.crypto.method ? [[methodLabel(g.crypto.method), '']] : []);
+    var method = (g.depotsLabel ? [[g.depotsLabel, '']] : []).concat(g.crypto && g.crypto.method ? [[methodLabel(g.crypto.method), '']] : [])
+      .concat(g.cryptoIncome ? [[cryptoIncomeText(g.cryptoIncome, money(g.cryptoIncome.value, 'EUR')), '']] : []);
     var cin = g.carryIn || {}, cout = g.carryOut || {};
     var pots = ['shares', 'other', 'private'];
     if (pots.every(function (k) { return !(cin[k] > 0) && !(cout[k] > 0); })) return method;
@@ -917,7 +939,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
 
-  var api = { build: build, kpis: kpis, usEstimate: usEstimate, vapCreditForLot: vapCreditForLot, fifo: fifo, cryptoPerWallet: cryptoPerWallet, separateDepots: separateDepots, depotLabel: depotLabel, methodLabel: methodLabel, oneYearAnniversary: oneYearAnniversary, heldOverOneYear: heldOverOneYear, exportPDF: exportPDF, loadJsPdf: loadJsPdf, exportExcel: exportExcel, buildExcelWorkbook: buildExcelWorkbook };
+  var api = { build: build, kpis: kpis, usEstimate: usEstimate, vapCreditForLot: vapCreditForLot, cryptoIncomeText: cryptoIncomeText, fifo: fifo, cryptoPerWallet: cryptoPerWallet, separateDepots: separateDepots, depotLabel: depotLabel, methodLabel: methodLabel, oneYearAnniversary: oneYearAnniversary, heldOverOneYear: heldOverOneYear, exportPDF: exportPDF, loadJsPdf: loadJsPdf, exportExcel: exportExcel, buildExcelWorkbook: buildExcelWorkbook };
   if (typeof window !== 'undefined') window.MaerminTaxReport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
