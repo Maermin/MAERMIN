@@ -646,6 +646,7 @@ const BROKER_LOGOS = {
   binance:      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#f0b90b"/><text x="50" y="63" font-size="34" font-weight="900" font-family="Arial,sans-serif" fill="#111" text-anchor="middle">BNB</text></svg>`,
   kraken:       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#5741d9"/><text x="50" y="63" font-size="34" font-weight="900" font-family="Arial,sans-serif" fill="white" text-anchor="middle">KRK</text></svg>`,
   generic:      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#334155"/><text x="50" y="65" font-size="42" font-family="Arial,sans-serif" fill="#94a3b8" text-anchor="middle">CSV</text></svg>`,
+  pdf:          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#b91c1c"/><text x="50" y="64" font-size="40" font-weight="900" font-family="Arial,sans-serif" fill="white" text-anchor="middle">PDF</text></svg>`,
 };
 
 function svgToDataUri(svg) {
@@ -681,19 +682,28 @@ function BrokerLogo({ brokerId, name, size = 36 }) {
 
 // Category id of the tracker tiles (label via biCatTracker).
 const CAT_TRACKER = 'Portfolio Tracker';
+const CAT_BROKER = 'Broker';
 const BROKERS = [
   { id: 'cointracking',       name: 'CoinTracking',        hint: 'CSV Full Export',              category: CAT_TRACKER },
   { id: 'portfolioPerformance', name: 'Portfolio Performance', hint: '', hintKey: 'bhPpCsv', category: CAT_TRACKER },
   { id: 'parqet',             name: 'Parqet',               hint: '', hintKey: 'bhParqetCsv', category: CAT_TRACKER },
-  { id: 'degiro',             name: 'DEGIRO',               hint: 'Transactions.csv',             category: 'Broker' },
-  { id: 'tradeRepublic',      name: 'Trade Republic',       hint: 'Transaction history CSV', hintKey: 'bhTxHistory', category: 'Broker' },
-  { id: 'scalable',           name: 'Scalable Capital',     hint: 'Transaction report CSV', hintKey: 'bhTxReport', category: 'Broker' },
-  { id: 'interactiveBrokers', name: 'Interactive Brokers',  hint: 'Activity Statement CSV',       category: 'Broker' },
+  { id: 'pdf',                name: '',                     hint: '', hintKey: 'bhPdf',           category: CAT_BROKER }, // named by brokerName
+  { id: 'degiro',             name: 'DEGIRO',               hint: 'Transactions.csv', pdf: true,  category: CAT_BROKER },
+  { id: 'tradeRepublic',      name: 'Trade Republic',       hint: 'Transaction history CSV', hintKey: 'bhTxHistory', pdf: true, category: CAT_BROKER },
+  { id: 'scalable',           name: 'Scalable Capital',     hint: 'Transaction report CSV', hintKey: 'bhTxReport', pdf: true, category: CAT_BROKER },
+  { id: 'interactiveBrokers', name: 'Interactive Brokers',  hint: 'Activity Statement CSV',       category: CAT_BROKER },
   { id: 'coinbase',           name: 'Coinbase',             hint: 'Standard CSV export', hintKey: 'bhStandard', category: 'Crypto' },
   { id: 'binance',            name: 'Binance',              hint: 'Trade History CSV',            category: 'Crypto' },
   { id: 'kraken',             name: 'Kraken',               hint: 'Trades CSV',                   category: 'Crypto' },
   { id: 'generic',            name: 'Other / Manual',       hint: 'MAERMIN standard CSV / JSON', hintKey: 'bhMaermin',  category: 'Other' },
 ];
+
+const brokerName = (b) => (b.id === 'pdf' ? __('biPdfTile', 'PDF statement') : b.name);
+// What the tile reads: the CSV export and, where the PDF reader knows the bank, its PDFs.
+const brokerHint = (b) => {
+  const csv = b.hintKey ? __(b.hintKey, b.hint) : b.hint;
+  return b.pdf ? __('bhOrPdf', '{csv} or PDF', { csv }) : csv;
+};
 
 // Import field ids -> labels.
 function fieldLabel(f) {
@@ -978,12 +988,12 @@ function BrokerImportWizard({ theme, t, addToast, onImport, existing, workerUrl,
             BROKERS.filter(b => b.category === cat).map(b =>
               h('div', Object.assign({
                 key: b.id, className: ['ui-bi-tile', selectedBroker === b.id ? 'is-on' : ''].join(' ').trim(),
-                'aria-label': __('biSelectBroker', 'Select broker {name}', { name: b.name || b.id })
+                'aria-label': __('biSelectBroker', 'Select broker {name}', { name: brokerName(b) || b.id })
               }, window.MaerminUtils.clickable(() => { setBroker(b.id); setStep(1); })),
-                h(BrokerLogo, { brokerId: b.id, name: b.name, size: 36 }),
+                h(BrokerLogo, { brokerId: b.id, name: brokerName(b), size: 36 }),
                 h('span', { className: 'ui-bi-tile__text' },
-                  h('b', null, b.name),
-                  h('span', null, b.hintKey ? __(b.hintKey, b.hint) : b.hint)))))))),
+                  h('b', null, brokerName(b)),
+                  h('span', null, brokerHint(b))))))))),
 
     // ── Step 1: CoinTracking info + file upload ──────────────────────────────
     step === 1 && selectedBroker === 'cointracking' && h('div', { className: 'ui-bi-step' },
@@ -1012,8 +1022,8 @@ function BrokerImportWizard({ theme, t, addToast, onImport, existing, workerUrl,
               h('div', null, __('biPqStep2', '2. Upload the file here. Securities, crypto, deposits, withdrawals, fees and taxes are imported; other cash bookings are listed, not booked.')))),
       exchangeSyncSupported && h('p', { className: 'ui-note' },
         __('biPreferLive', 'Prefer a live import? Use Exchange sync below with a read-only API key (stored encrypted in your vault).')),
-      drop(pdfBusy ? __('biReadingPdf', 'Reading PDF statement(s)...') : __('biDragHere', 'Drag CSV or PDF statement(s) here'),
-        `${__('biOrClick', 'Or click')} · ${selectedBrokerObj?.name || ''} · ${selectedBrokerObj ? (selectedBrokerObj.hintKey ? __(selectedBrokerObj.hintKey, selectedBrokerObj.hint) : selectedBrokerObj.hint) : ''}`,
+      drop(pdfBusy ? __('biReadingPdf', 'Reading PDF statement(s)...') : selectedBroker === 'pdf' ? __('biDragPdf', 'Drag PDF statement(s) here') : __('biDragHere', 'Drag CSV or PDF statement(s) here'),
+        selectedBroker === 'pdf' ? __('biOrClick', 'Or click') : `${__('biOrClick', 'Or click')} · ${selectedBrokerObj ? brokerName(selectedBrokerObj) + ' · ' + brokerHint(selectedBrokerObj) : ''}`,
         __('biPdfSupported', 'PDF statements: Trade Republic, Scalable, ING, DKB, Comdirect, flatex, Consorsbank, DEGIRO, onvista bank, Baader Bank, Smartbroker+, Sparkasse / Deka, Postbank - trades, dividends, tax and fee documents; parsed on this device, the file never leaves it.'),
         h('input', { type: 'file', accept: '.csv,.txt,.json,.pdf', multiple: true, ref: fileRef, hidden: true, onChange: e => handleFiles(e.target.files) })),
       h('p', { className: 'ui-muted' }, __('biLocalOnly', 'All data stays local. Nothing is uploaded.')),
