@@ -9,8 +9,9 @@
 //   - API keys live ONLY in the encrypted vault (crypto-vault.js), never in
 //     localStorage state, never in a URL query, never in a backup. The persisted
 //     state (key maermin_exchange_sync) holds non-secret connection metadata only.
-//   - Read-only keys only. validateReadOnly() rejects any write/trade/withdraw
-//     scope the exchange reports.
+//   - Read-only keys only, checked where the exchange reports a key's rights:
+//     Binance here (validateReadOnly), Bybit in exchange-more.js. The others do
+//     not report them; the Worker relays read endpoints only, for every key.
 //   - Manual trigger only (no background daemon) — stays client-side.
 //   - Idempotent merge: imported trades carry source:'exchange-sync', exchange
 //     and externalId markers, so a repeat sync never creates duplicates.
@@ -54,7 +55,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   // ---- read-only scope guard ------------------------------------------------
   // Reject any permission that grants writing, trading or withdrawal. Accepts a
   // list of scope strings or a permissions object; returns { ok, violations }.
-  var WRITE_SCOPES = ['trade', 'trading', 'withdraw', 'withdrawal', 'transfer', 'write', 'order', 'spot_trade', 'futures'];
+  var WRITE_SCOPES = ['trade', 'trading', 'withdraw', 'withdrawal', 'transfer', 'write', 'order', 'spot_trade', 'futures', 'margin', 'options'];
   function validateReadOnly(scopes) {
     var list = [];
     if (Array.isArray(scopes)) list = scopes;
@@ -411,6 +412,15 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       return { method: 'GET', url: 'https://api.binance.com' + path + '?' + qs + '&signature=' + sig, headers: { 'X-MBX-APIKEY': creds.apiKey } };
     });
   }
+  // The key's rights; rejects when it may do more than read. A Worker that does
+  // not relay this endpoint yet is no reason to stop: it relays reads only.
+  function binanceReadOnly(creds, send) {
+    return binanceSigned(creds, '/sapi/v1/account/apiRestrictions', '').then(send).then(function (resp) { return resp && resp.data; }, function () { return null; })
+      .then(function (r) {
+        var on = r && typeof r === 'object' ? Object.keys(r).filter(function (k) { return r[k] === true; }) : [];
+        if (!validateReadOnly(on).ok) throw new Error(__('exNotReadOnly', '{name}: this API key is not read-only - create a read-only key', { name: EXCHANGES.binance.label }));
+      });
+  }
   // /api/v3/myTrades REQUIRES `symbol`, so the pull enumerates candidate pairs:
   // every asset with a balance or already held/traded as crypto, against the
   // quotes this importer understands. Pure + exported for tests.
@@ -475,7 +485,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (!creds || !creds.apiKey || (needsSecret(conn.exchange) && !creds.apiSecret) || (needsPassphrase(conn.exchange) && !creds.passphrase)) throw new Error('No stored credentials for this connection');
       credsRef = creds;
       if (pull) return pull(creds, function (spec) { return relay(spec).then(checked); }, { existing: ctx.existing, now: ctx.now }).then(function (raw) { return { __pulled: raw }; });
-      return buildSignedRequest(conn.exchange, creds);
+      return (conn.exchange === 'binance' ? binanceReadOnly(creds, relay) : Promise.resolve())
+        .then(function () { return buildSignedRequest(conn.exchange, creds); });
     }).then(function (x) { return x && x.__pulled !== undefined ? x : relay(x); }).then(function (resp) {
       if (resp && resp.__pulled !== undefined) return resp.__pulled;
       var data = checked(resp);
