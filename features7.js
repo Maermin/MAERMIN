@@ -14,7 +14,7 @@ const { useState, useEffect, useMemo, useCallback } = React;
 // tested engine (window.MaerminAttribution.compute) fed the same FIFO/EUR cost
 // basis the Overview uses — this view adds the return decomposition on top.
 // ───────────────────────────────────────────────────────────────────────────
-function PerformanceAttribution({ portfolio, prices, transactions, exchangeRate, theme, formatPrice, getCurrencySymbol, t = {}, extra }) {
+function PerformanceAttribution({ portfolio, prices, transactions, exchangeRate, fxAt, theme, formatPrice, getCurrencySymbol, t = {}, extra }) {
   const A = window.MaerminAttribution;
 
   // Priced positions exactly like the Overview table: value = amount × price,
@@ -41,14 +41,15 @@ function PerformanceAttribution({ portfolio, prices, transactions, exchangeRate,
   if (!result || !result.rows.length) return React.createElement('div', null, window.MaerminUtils.emptyNote(__('attrNoPositions', 'No positions to analyse')));
 
   // Return decomposition: unrealised price gain + dividends received (booked
-  // dividend transactions only, converted to EUR) and an illustrative tax
+  // dividend transactions only, gross, in EUR at the rate of each payment's
+  // day like every other page) and an illustrative tax
   // estimate using the user's own tax settings (rate, Soli, church tax,
   // Sparerpauschbetrag) instead of a hard-coded flat rate.
   const priceGain = result.totalGain;
-  const toEUR = (amt, cur) => (window.MaerminUtils ? window.MaerminUtils.toEUR(amt, cur, exchangeRate) : amt);
-  const dividendsReceived = (transactions || [])
+  const FX = window.MaerminFxHistory, DH = window.MaerminDividendHistory;
+  const dividendsReceived = !FX || !DH ? 0 : (transactions || [])
     .filter(tx => tx.type === 'dividend')
-    .reduce((s, tx) => s + toEUR((parseFloat(tx.quantity) || 0) * (parseFloat(tx.price) || 0), tx.currency || 'EUR'), 0);
+    .reduce((s, tx) => s + FX.txAmountToEUR(DH.amountOf(tx, 'gross'), tx, exchangeRate, fxAt).value, 0);
   const grossReturn = priceGain + dividendsReceived;
   const TS = window.MaerminTaxSettings;
   const taxSettings = TS ? TS.load() : null;
