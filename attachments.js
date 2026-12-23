@@ -241,7 +241,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         return h('li', { key: m.id, 'data-attachment': m.id },
           h('button', { type: 'button', className: 'ui-link', onClick: function () { onOpen(m); } }, m.name),
           h('span', { className: 'ui-muted num' }, sizeText(m.size)),
-          UIC.IconButton ? h(UIC.IconButton, { size: 'sm', label: __('attDelete', 'Delete {name}', { name: m.name }), 'data-attachment-delete': m.id, onClick: function () { onDelete(m); }, icon: h('span', { 'aria-hidden': 'true' }, '×') }) : null);
+          UIC.IconButton ? h(UIC.IconButton, { size: 'sm', label: __('attDelete', 'Delete {name}', { name: m.name }), 'data-attachment-delete': m.id, onClick: function () { onDelete(m); }, icon: 'close' }) : null);
       })) : null,
       err ? h('p', { className: 'ui-note is-error', role: 'alert' }, err) : null,
       h('input', { ref: inputRef, type: 'file', accept: TYPES.join(','), className: 'sr-only', tabIndex: -1, 'aria-hidden': 'true', 'data-testid': 'tx-attachment-input', onChange: onPick }),

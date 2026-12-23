@@ -3680,7 +3680,7 @@ async function runBuild(browser, label, dir) {
       await page.getByRole('textbox', { name: 'Manual Import' }).fill(JSON.stringify([
         { type: 'buy', category: 'stocks', symbol: 'AAPL', quantity: 2, price: 100, date: '2026-02-02' },
         { type: 'buy', category: 'stocks', symbol: 'MSFT', quantity: 1, price: 300, date: '2026-02-03' }]));
-      await page.locator('main').getByRole('button', { name: /^↑ Import$/ }).click();
+      await page.locator('main').getByRole('button', { name: 'Import', exact: true }).click();
       const card = page.locator('[data-testid="import-runs"]');
       await card.waitFor({ timeout: 10000 });
       const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('transactions') || '[]'));

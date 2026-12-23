@@ -147,7 +147,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
                 e('td', { className: r.used == null ? 'is-dim' : '' }, r.used == null ? '—' : money(r.used)),
                 e('td', { className: r.headroom == null ? 'is-dim' : (r.headroom > 0 ? '' : 'tone-warning') }, r.headroom == null ? '—' : money(r.headroom)),
                 e('td', null,
-                  e(UIC.IconButton, { size: 'sm', label: __('fsaRemoveAria', 'Remove {name}', { name: r.name }), icon: e('span', { 'aria-hidden': 'true' }, '×'),
+                  e(UIC.IconButton, { size: 'sm', label: __('fsaRemoveAria', 'Remove {name}', { name: r.name }), icon: 'close',
                     onClick: function () { window.MaerminUtils.confirmThen({ title: __('fsaRemoveTitle', 'Remove the order at "{name}"?', { name: r.name }), confirmLabel: __('remove', 'Remove'), cancelLabel: __('cancel', 'Cancel') }, function () { mutate(remove(st, r.id)); }); } }))),
               e('tr', { className: 'ui-fsa-pf' }, e('td', { colSpan: 6 },
                 e('span', null, __('fsaPortfolios', 'Portfolios at this broker:')),

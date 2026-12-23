@@ -1205,6 +1205,7 @@ function InvestmentTracker() {
   const [txSearch, setTxSearch] = useState('');
   const [txSortBy, setTxSortBy] = useState('date-desc'); // date-desc, date-asc, amount-desc, symbol
   const [txType, setTxType] = useState('all'); // R3.3 (B-5): the type chip
+  const [txMore, setTxMore] = useState({ key: '', n: 0 }); // rows added with "Show more", for one search / filter / sort
   const [txSelected, setTxSelected] = useState(null); // R3.3 (B-5): the booking in the detail panel
   
   // Tax
@@ -3192,12 +3193,12 @@ function InvestmentTracker() {
       // ── Export & Backup ──────────────────────────────────────────────────
       section === 'export' && React.createElement(UIC.Card, { title: __('dmExportBackup', 'Export & Backup'), subtitle: __('dmTxInDb', '{n} {n:transaction|transactions} in database.', { n: transactions.length }) },
         React.createElement('div', { className: 'ui-actions' },
-          React.createElement(UIC.Button, { variant: 'primary', onClick: createBackup }, __('dmJsonBackup', '↓ JSON Backup'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmFullRestore', '— full restore'))),
-          React.createElement(UIC.Button, { onClick: exportData }, __('dmExportCsv', '↑ Export CSV'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmSpreadsheet', '— spreadsheet'))),
+          React.createElement(UIC.Button, { variant: 'primary', icon: 'download', onClick: createBackup }, __('dmJsonBackup', 'JSON Backup'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmFullRestore', '— full restore'))),
+          React.createElement(UIC.Button, { icon: 'download', onClick: exportData }, __('dmExportCsv', 'Export CSV'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmSpreadsheet', '— spreadsheet'))),
           // Phase 3: restoring used to mean opening the file and pasting it
           // into Manual Import. Same confirm-and-restore path as pasting.
-          React.createElement(UIC.Button, { 'data-testid': 'restore-from-file', disabled: importing,
-            onClick: () => pickTextFile('.json,application/json', (txt) => handleImport(txt)) }, __('dmRestoreFile', '↺ Restore from file…'))
+          React.createElement(UIC.Button, { 'data-testid': 'restore-from-file', icon: 'upload', disabled: importing,
+            onClick: () => pickTextFile('.json,application/json', (txt) => handleImport(txt)) }, __('dmRestoreFile', 'Restore from file…'))
         ),
         React.createElement('p', { className: 'ui-note' },
           __('dmBackupHint', 'The JSON backup is not encrypted. For an encrypted copy use the account menu → Backup vault (encrypted).'))
@@ -3214,10 +3215,10 @@ function InvestmentTracker() {
           rows: 7, className: ['ui-input', 'ui-textarea'].join(' ')
         }),
         React.createElement('div', { className: 'ui-actions' },
-          React.createElement(UIC.Button, { variant: 'primary', onClick: () => handleImport(), disabled: importing || !importText.trim() },
-            importing ? __('importing', '◎ Importing...') : __('importBtn', '↑ Import')),
+          React.createElement(UIC.Button, { variant: 'primary', icon: 'upload', loading: importing, onClick: () => handleImport(), disabled: !importText.trim() },
+            importing ? __('importing', 'Importing...') : __('importBtn', 'Import')),
           React.createElement(UIC.Button, { onClick: () => pickTextFile('.json,.csv,application/json,text/csv', setImportText) }, __('dmChooseFile', 'Choose file…')),
-          importText.trim() && React.createElement(UIC.Button, { variant: 'quiet', onClick: () => setImportText('') }, __('clearBtn', '✕ Clear'))
+          importText.trim() && React.createElement(UIC.Button, { variant: 'quiet', icon: 'close', onClick: () => setImportText('') }, __('clearBtn', 'Clear'))
         )
       ),
 
@@ -3467,7 +3468,7 @@ function InvestmentTracker() {
         tab !== 'calendar' && window.MaerminFeatures2 && window.MaerminFeatures2.GrossNetSwitch
           ? React.createElement(window.MaerminFeatures2.GrossNetSwitch, { value: grossNet, onChange: setGrossNet, theme, testid: 'div-gross-net' }) : null,
         React.createElement('span', { className: 'ui-div-tools__spacer', 'aria-hidden': 'true' }),
-        React.createElement(UIC.Button, { onClick: fetchDividends, disabled: fetching }, fetching ? __('fetching', 'Fetching...') : __('divAutoFetch', '↓ Auto-fetch dividends')),
+        React.createElement(UIC.Button, { icon: 'download', onClick: fetchDividends, loading: fetching }, fetching ? __('fetching', 'Fetching...') : __('divAutoFetch', 'Auto-fetch dividends')),
         // v10.x: book received dividends as transactions (in the payout currency)
         onBookDividends ? React.createElement(UIC.Button, { onClick: () => onBookDividends(), title: t.divBookHint || 'Create a transaction for each dividend whose pay date has passed (estimated, in its payout currency)' }, t.divBookNow || '＋ Book received dividends') : null,
         toggleDivAutoBook ? React.createElement('label', { title: t.divAutoHint || 'Automatically book each dividend as a transaction (in its payout currency) once its pay date passes', className: 'ui-check' },
@@ -4537,7 +4538,7 @@ function InvestmentTracker() {
             })
           : null;
 
-        return React.createElement(React.Fragment, null,
+        return React.createElement('div', { className: 'ui-stack' },
           // Two columns where they fit, one on phones ('1fr 1fr' could not shrink
           // below the allocation card's content and pushed the page 390px wide).
           React.createElement('div', { className: 'ui-ov-pair' }, allocCard, perfCard),
@@ -4601,10 +4602,10 @@ function InvestmentTracker() {
             className: 'ui-status num', title: __('fxChipTitle', 'FX: {label} (source: {source})', { label: fxInfo.label, source: fxInfo.source })
           }, `$→€ ${window.MaerminI18n.num(fxInfo.rate, 3)}`),
           // Sample data for a first run (hidden once the vault has its own transactions).
-          !demoMode && transactions.length === 0 && React.createElement(UIC.Button, { size: 'sm', onClick: enterDemo, title: __('demoTryTitle', 'Load sample data to explore the app instantly — no setup') }, __('demoTry', '★ Try demo')),
+          !demoMode && transactions.length === 0 && React.createElement(UIC.Button, { size: 'sm', icon: 'sparkle', onClick: enterDemo, title: __('demoTryTitle', 'Load sample data to explore the app instantly — no setup') }, __('demoTry', 'Try demo')),
           // Phase 6 B-6: Import leads to Import / Export (Broker import); the paste dialog stays on "i" and the palette
-          React.createElement(UIC.Button, { size: 'sm', 'data-testid': 'ov-import', onClick: () => setActiveView('data') }, __('importBtn', '↑ Import')),
-          React.createElement(UIC.Button, { size: 'sm', onClick: fetchPrices, disabled: loading }, loading ? __('refreshing', '◎ Refreshing...') : __('refreshPrices', '↻ Refresh prices')),
+          React.createElement(UIC.Button, { size: 'sm', icon: 'upload', 'data-testid': 'ov-import', onClick: () => setActiveView('data') }, __('importBtn', 'Import')),
+          React.createElement(UIC.Button, { size: 'sm', icon: 'refresh', onClick: fetchPrices, loading }, loading ? __('refreshing', 'Refreshing...') : __('refreshPrices', 'Refresh prices')),
           portfolios.length > 1 && React.createElement(UIC.Button, { size: 'sm', variant: 'quiet', onClick: () => setActiveView('portfolios') }, __('managePortfolios', 'Manage portfolios →'))
         )
       ),
@@ -5023,9 +5024,12 @@ function InvestmentTracker() {
     const group = GROUPS.find((g) => g.id === txType) || GROUPS[0];
     const shown = sorted.filter(group.test);
     const byDate = txSortBy === 'date-desc' || txSortBy === 'date-asc';
+    // 50 bookings at a time; search, chips, counts and month totals cover all of them
+    const TX_STEP = 50, listKey = [txSearch, txType, txSortBy, activePortfolioId].join('|');
+    const limit = TX_STEP + (txMore.key === listKey ? txMore.n : 0), left = Math.max(0, shown.length - limit);
     const rows = [];
     let lastMonth = null;
-    shown.forEach((tx) => {
+    shown.slice(0, limit).forEach((tx) => {
       const m = String(tx.date || '').slice(0, 7);
       if (byDate && m !== lastMonth) {
         const n = shown.filter((x) => String(x.date || '').slice(0, 7) === m).length;
@@ -5110,7 +5114,10 @@ function InvestmentTracker() {
                 text: txSearch || txType !== 'all' ? __('txNoMatchHint', 'Clear the search or choose another type.') : __('txEmptyHint', 'Add your first booking or import a broker export.'),
                 kind: 'empty'
               }))
-          })
+          }),
+          left > 0 && React.createElement('div', { className: 'ui-tx__more' },
+            React.createElement('span', { className: 'ui-muted', role: 'status', 'data-testid': 'tx-shown' }, __('txShownOf', '{n} of {all} shown', { n: shown.length - left, all: shown.length })),
+            React.createElement(UIC.Button, { 'data-testid': 'tx-more', onClick: () => setTxMore({ key: listKey, n: limit }) }, __('txShowMore', 'Show {n} more', { n: Math.min(TX_STEP, left) })))
         ),
         selectedTx && wide && React.createElement('aside', { className: 'ui-tx__detail', 'aria-label': __('txDetailTitle', 'Booking') }, renderTxDetail(selectedTx, { pfName, typeBadge, assetName, totalText }))
       ),
@@ -5151,7 +5158,7 @@ function InvestmentTracker() {
       !h.inSheet && React.createElement('div', { className: 'ui-txd__head' },
         h.typeBadge(tx),
         React.createElement('h2', { className: 'ui-txd__title' }, h.assetName(tx)),
-        React.createElement(UIC.IconButton, { size: 'sm', label: __('uiClose', 'Close'), onClick: () => setTxSelected(null), icon: React.createElement('span', { 'aria-hidden': 'true' }, '×') })),
+        React.createElement(UIC.IconButton, { size: 'sm', label: __('uiClose', 'Close'), onClick: () => setTxSelected(null), icon: 'close' })),
       h.inSheet && React.createElement('div', { className: 'ui-txd__head' }, h.typeBadge(tx)),
       React.createElement('div', { className: ['ui-txd__total', 'num'].join(' ') }, h.totalText(tx)),
       React.createElement('dl', { className: 'ui-facts' },
@@ -5449,7 +5456,7 @@ function InvestmentTracker() {
               message: t.auditClearMessage || 'All recorded security events on this device are deleted.',
               confirmLabel: t.clear || 'Clear', cancelLabel: t.cancel || 'Cancel'
             }, () => { if (window.MaerminAuditLog) { window.MaerminAuditLog.clear(); setShowAuditLog(false); setTimeout(() => setShowAuditLog(true), 0); } }) }, t.clear || 'Clear'),
-          React.createElement(UIC.IconButton, { size: 'sm', label: t.close || 'Close', onClick: () => setShowAuditLog(false), icon: React.createElement('span', { 'aria-hidden': 'true' }, '×') })
+          React.createElement(UIC.IconButton, { size: 'sm', label: t.close || 'Close', onClick: () => setShowAuditLog(false), icon: 'close' })
         ),
         React.createElement('div', { className: 'ui-modal__body' },
           entries.length === 0
@@ -5699,7 +5706,7 @@ function InvestmentTracker() {
         React.createElement('header', { className: 'ui-modal__head' },
           React.createElement('h2', { id: 'dlg-transaction', className: 'ui-modal__title' },
             isEditing ? (t.editTransaction || 'Edit Transaction') : (t.addTransaction || 'Add Transaction')),
-          React.createElement(UIC.IconButton, { size: 'sm', label: t.close || 'Close', onClick: requestClose, icon: React.createElement('span', { 'aria-hidden': 'true' }, '×') })),
+          React.createElement(UIC.IconButton, { size: 'sm', label: t.close || 'Close', onClick: requestClose, icon: 'close' })),
 
         React.createElement('div', { className: ['ui-modal__body', 'ui-tx'].join(' ') },
         // Portfolio selector — always shown as a select dropdown
@@ -6230,7 +6237,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
       React.createElement('div', { ...window.MaerminUI.dialogProps('dlg-security'), className: 'ui-modal' },
         React.createElement('header', { className: 'ui-modal__head' },
           React.createElement('h2', { id: 'dlg-security', className: 'ui-modal__title' }, __('securitySync', 'Security & sync')),
-          React.createElement(UIC.IconButton, { size: 'sm', label: t.close || 'Close', onClick: () => setShowSecurity(false), icon: React.createElement('span', { 'aria-hidden': 'true' }, '×') })),
+          React.createElement(UIC.IconButton, { size: 'sm', label: t.close || 'Close', onClick: () => setShowSecurity(false), icon: 'close' })),
         React.createElement('div', { className: ['ui-modal__body', 'ui-sec'].join(' ') },
         sectionTitle(__('secVault', 'Vault')),
         row(__('secAtRest', 'Encryption at rest'), status.encryptedAtRest ? badge(__('secOn', 'On'), true) : smallBtn(__('secEncryptNow', 'Encrypt now'), enableAtRest)),
@@ -6354,7 +6361,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
   // R2.3: one demo banner for every view, with the one way out (it was a
   // banner plus a second "Exit demo" button, both on the Overview only).
   const renderDemoBanner = () => demoMode && React.createElement('div', { className: 'ui-demo-banner', 'data-testid': 'demo-banner' },
-    React.createElement('span', null, __('demoBanner', '★ You are exploring MAERMIN with sample data — your real data is untouched. Changes made in demo mode are not saved.')),
+    React.createElement('span', null, __('demoBanner', 'You are exploring MAERMIN with sample data — your real data is untouched. Changes made in demo mode are not saved.')),
     React.createElement(window.MaerminComponents.Button, { variant: 'secondary', size: 'sm', onClick: exitDemo }, __('demoExit', 'Exit demo')));
 
   // A saved record that cannot be decrypted (storage.js damagedKeys): say so on
@@ -6606,7 +6613,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
                     return React.createElement('li', { key: a.id, className: 'mx-pop-list__row' },
                       React.createElement('b', null, a.symbol + ' ' + a.num + ':' + a.den),
                       React.createElement('span', { className: 'num' }, a.date),
-                      React.createElement(window.MaerminComponents.IconButton, { size: 'sm', label: (t.caRemove || 'Remove') + ' ' + a.symbol, onClick: function () { removeOne(a); }, icon: React.createElement('span', { 'aria-hidden': 'true' }, '×') })
+                      React.createElement(window.MaerminComponents.IconButton, { size: 'sm', label: (t.caRemove || 'Remove') + ' ' + a.symbol, onClick: function () { removeOne(a); }, icon: 'close' })
                     );
                   })
                 )
@@ -6629,7 +6636,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
                     return React.createElement('li', { key: ev.id, className: 'mx-pop-list__row' },
                       React.createElement('b', null, CA.describeEvent(ev)),
                       React.createElement('span', { className: 'num' }, ev.date),
-                      React.createElement(window.MaerminComponents.IconButton, { size: 'sm', label: (t.caRemove || 'Remove') + ' ' + ev.symbol, onClick: function () { removeOne(ev); }, icon: React.createElement('span', { 'aria-hidden': 'true' }, '×') })
+                      React.createElement(window.MaerminComponents.IconButton, { size: 'sm', label: (t.caRemove || 'Remove') + ' ' + ev.symbol, onClick: function () { removeOne(ev); }, icon: 'close' })
                     );
                   })
                 )

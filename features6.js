@@ -820,7 +820,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
       // R5.2: a status over the chart while it loads; error and empty on the shared state
       loading && React.createElement('div', { className: 'ui-chart-busy', role: 'status' },
         React.createElement('span', { className: 'ui-spinner', 'aria-hidden': 'true' }),
-        React.createElement('span', null, __('loadingDots', '◎ Loading...'))),
+        React.createElement('span', null, __('loadingDots', 'Loading...'))),
 
       error && !loading && React.createElement('div', { className: 'ui-chart-state' }, window.MaerminUtils.errorNote(__('chError', 'Chart error: {msg}', { msg: error }))),
 

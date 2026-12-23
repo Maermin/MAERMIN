@@ -130,7 +130,8 @@ function WatchlistView({ prices, priceHistory, theme, t, addToast, onCharts }) {
 
     // List
     items.length === 0
-      ? React.createElement(UIC.EmptyState, { title: t.watchlist || 'Watchlist', text: t.watchlistEmpty || 'Add symbols to track them here' })
+      ? React.createElement(UIC.EmptyState, { text: t.watchlistEmpty || 'Add symbols to track them here',
+          action: { label: __('wlAddTitle', 'Watch a symbol'), onClick: () => { const f = document.querySelector('.ui-wl-add__sym'); if (f) f.focus(); } } })
       : React.createElement(UIC.Card, { className: 'ui-card--table', 'data-testid': 'watchlist-table' },
           React.createElement(UIC.Table, {
             caption: t.watchlist || 'Watchlist', rows, rowKey: (r) => r.id,
@@ -138,7 +139,7 @@ function WatchlistView({ prices, priceHistory, theme, t, addToast, onCharts }) {
             columns: [
               { key: 'sym', label: __('symbol', 'Symbol'), phone: 'title', render: (r) => React.createElement('span', { className: 'ui-wl-sym' },
                 React.createElement('b', null, r.item.displaySymbol),
-                r.atTarget ? React.createElement('span', { className: 'tone-gain' }, __('wlTargetReached', '◎ Target reached!')) : null,
+                r.atTarget ? React.createElement('span', { className: 'tone-gain' }, __('wlTargetReached', 'Target reached!')) : null,
                 r.item.note ? React.createElement('span', { className: 'ui-wl-note' }, r.item.note) : null) },
               { key: 'cat', label: __('category', 'Category'), priority: 2, phone: 'meta', render: (r) => React.createElement(UIC.Badge, null, window.MaerminI18n.category(r.item.category)) },
               { key: 'price', label: __('price', 'Price'), align: 'right', phone: 'value', render: (r) => r.price > 0 ? window.MaerminI18n.num(r.price, 2) : '—' },
@@ -157,7 +158,7 @@ function WatchlistView({ prices, priceHistory, theme, t, addToast, onCharts }) {
                 React.createElement(UIC.IconButton, {
                 size: 'sm', className: 'ui-wl-remove', onClick: () => removeItem(r.id),
                 label: __('wlRemoveAria', 'Remove {sym} from the watchlist', { sym: r.item.displaySymbol || r.item.symbol || '' }),
-                icon: React.createElement('span', { 'aria-hidden': 'true' }, '×') })) }
+                icon: 'close' })) }
             ]
           }))
   );

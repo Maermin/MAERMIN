@@ -163,7 +163,7 @@ function ShortcutsModal({ isOpen, onClose, t, theme, commands }) {
           type: 'button', className: 'shortcuts-modal-close',
           'aria-label': t.close || 'Close', title: t.close || 'Close',
           onClick: onClose
-        }, React.createElement('span', { 'aria-hidden': 'true' }, '×'))
+        }, window.MaerminIcon('close', { size: 16 }))
       ),
       React.createElement('div', { className: 'shortcuts-modal-content' },
         Object.entries(shortcuts).map(([category, items]) =>
@@ -571,8 +571,13 @@ function Button(props) {
     className: cx('ui-btn', 'ui-btn--' + variant, 'ui-btn--' + size, busy && 'is-loading', props.className),
     'aria-busy': busy ? 'true' : undefined,
     disabled: props.disabled || busy || undefined
-  }), busy ? h(Spinner) : props.icon || null, props.children != null ? h('span', { className: 'ui-btn__label' }, props.children) : null,
+  }), busy ? h(Spinner) : iconOf(props.icon, 16) || null, props.children != null ? h('span', { className: 'ui-btn__label' }, props.children) : null,
   props.kbd ? h('kbd', { className: 'ui-kbd' }, props.kbd) : null);
+}
+
+// icon: a name from icons.js, or an element.
+function iconOf(icon, size) {
+  return typeof icon === 'string' ? (window.MaerminIcon ? window.MaerminIcon(icon, { size }) : null) : icon;
 }
 
 // IconButton: square, label required (aria-label + tooltip). pressed -> a toggle.
@@ -586,7 +591,7 @@ function IconButton(props) {
     className: cx('ui-icon-btn', 'ui-icon-btn--' + size, props.pressed && 'is-on', props.className),
     'aria-label': label, title: label,
     'aria-pressed': props.pressed == null ? undefined : !!props.pressed
-  }), props.icon || props.children);
+  }), iconOf(props.icon, 18) || props.children);
 }
 
 // Card: title / subtitle / one action link; variants plain (no padding), answer, hero.
@@ -883,7 +888,7 @@ function RowMenu(props) {
   }, [open]);
   const items = props.items || [];
   return h('div', { className: 'ui-rowmenu', ref },
-    h(IconButton, { size: 'sm', label: props.label || __('uiRowActions', 'Actions'), 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: (e) => { e.stopPropagation(); setOpen(!open); }, icon: h('span', { 'aria-hidden': 'true' }, '⋯') }),
+    h(IconButton, { size: 'sm', label: props.label || __('uiRowActions', 'Actions'), 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: (e) => { e.stopPropagation(); setOpen(!open); }, icon: 'more' }),
     open ? h('div', { className: 'ui-rowmenu__list', role: 'menu' },
       items.map((it, i) => h('button', {
         key: i, type: 'button', role: 'menuitem', className: cx('ui-rowmenu__item', it.danger && 'is-danger'), autoFocus: i === 0,
@@ -970,7 +975,7 @@ function Modal(props) {
       sheet ? h('span', { className: 'ui-modal__handle', 'aria-hidden': 'true' }) : null,
       h('header', { className: 'ui-modal__head' },
         h('h2', { id: idRef.current, className: 'ui-modal__title' }, props.title),
-        props.onClose ? h(IconButton, { size: 'sm', label: __('uiClose', 'Close'), onClick: props.onClose, icon: h('span', { 'aria-hidden': 'true' }, '×') }) : null),
+        props.onClose ? h(IconButton, { size: 'sm', label: __('uiClose', 'Close'), onClick: props.onClose, icon: 'close' }) : null),
       h('div', { className: 'ui-modal__body' }, h(HeadingLevel.Provider, { value: 3 }, props.children)),
       props.footer ? h('footer', { className: 'ui-modal__foot' }, props.footer) : null));
 }

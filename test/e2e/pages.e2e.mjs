@@ -9,6 +9,7 @@
 //   2. privacy mode ("Hide amounts") leaves no amount on any page or inner tab
 //   5. at 360 and 390 px no page scrolls sideways and no amount is cut; chart
 //      text is 12 px on phone and desktop
+//   6. the booking list shows 50 rows at a time, the search covers all
 //
 // Demo mode only: in-memory storage, no Worker, every external request aborted.
 // Needs CHROME_PATH or playwright-core's Chromium, like app.e2e.mjs.
@@ -233,6 +234,29 @@ for (const [width, lang] of [[360, 'de'], [390, 'en'], [1440, 'en']]) {
     await page.done();
   });
   ok('no sideways scroll, no cut amount, chart text at 12 px: ' + VIEWS.length + ' pages, ' + width + ' px, ' + lang, !problems.length, problems);
+}
+
+// ---- 6. long lists -----------------------------------------------------------------
+{
+  const page = await open('transactions', { mode: 'advanced', width: 1440 });
+  const rows = () => page.locator('main [data-tx-id]').count();
+  const all = Number((await page.locator('[data-testid="tx-count"]').innerText()).match(/\((\d+)/)[1]);
+  const first = await rows();
+  await page.locator('[data-testid="tx-more"]').click();
+  const second = await rows();
+  // a symbol that is in none of the first 100 rows: the search still finds every booking of it
+  const far = await page.evaluate(() => {
+    const top = new Set(Array.from(document.querySelectorAll('main [data-tx-id]')).map((r) => r.dataset.txId));
+    const by = {};
+    window.MaerminDemo.getTransactions().forEach((x) => { if (x.symbol) (by[x.symbol] = by[x.symbol] || []).push(x.id); });
+    const sym = Object.keys(by).find((k) => k.length > 2 && by[k].length < 50 && !by[k].some((id) => top.has(id)));
+    return sym ? { sym, ids: by[sym] } : null;
+  });
+  await page.locator('.ui-tx__search').fill(far ? far.sym : 'zz');
+  await page.waitForTimeout(250);
+  const found = !!far && await page.evaluate((ids) => ids.every((id) => document.querySelector('main [data-tx-id="' + id + '"]')), far.ids);
+  ok('Transactions shows 50 bookings, 50 more on request, and searches all of them', all > 100 && first === 50 && second === 100 && found, { all, first, second, found, far });
+  await page.done();
 }
 
 await browser.close();

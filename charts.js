@@ -910,7 +910,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         return e('span', { key: x.id, className: 'ui-ch-tag' },
           e(UIC.Chip, { 'data-testid': 'ch-active-' + x.id, onClick: function () { setDlg(x.id); } }, lbl),
           e(UIC.IconButton, { size: 'sm', 'data-testid': 'ch-rm-' + x.id, label: __('kcRemoveInd', 'Remove {name}', { name: lbl }), onClick: function () { toggleInd(x.id); },
-            icon: e('span', { 'aria-hidden': 'true' }, '×') }));
+            icon: 'close' }));
       }),
       (prefs.compare || []).map(function (c, i) {
         var none = cmp[c] && cmp[c].state === 'none';
@@ -918,7 +918,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           e('span', { className: 'ui-chart__swatch', 'data-series': String(i + 2), 'aria-hidden': 'true' }),
           e('span', { 'data-testid': 'ch-cmp-' + c, className: none ? 'ui-muted' : '' }, none ? __('kcCompareNone', '{sym}: no data', { sym: c }) : c),
           e(UIC.IconButton, { size: 'sm', 'data-testid': 'ch-cmp-rm-' + c, label: __('kcRemoveCompare', 'Stop comparing {sym}', { sym: c }), onClick: function () { removeCompare(c); },
-            icon: e('span', { 'aria-hidden': 'true' }, '×') }));
+            icon: 'close' }));
       })) : null;
     var ch = rangeChange(shown);
     var fmtPrice = function (v) { return v == null ? '–' : I.num(v, precision(v)) + (shownCur ? ' ' + shownCur : ''); };
@@ -1025,6 +1025,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           since ? e('span', { className: 'ui-muted' }, __('kcSince', 'since {date}', { date: since })) : null)
       : e('span', null, sym);
 
+    var pickRow = picks.length ? e('div', { className: ['ui-chips', 'ui-ch-picks'].join(' '), role: 'group', 'aria-label': __('kcYourSymbols', 'Your symbols') },
+        // the first 16, plus the open symbol; "+N more" shows the rest
+        (allPicks ? picks : picks.slice(0, 16).concat(picks.indexOf(sym) >= 16 ? [sym] : [])).map(function (s) { return e(UIC.Chip, { key: s, 'data-testid': 'ch-pick', pressed: s === sym, onClick: function () { open(s); } }, s); }),
+        !allPicks && picks.length > 16 ? e(UIC.Chip, { key: 'more', 'data-testid': 'ch-pick-more', onClick: function () { setAllPicks(true); } },
+          __('kcMorePicks', '+{n} more', { n: picks.length - 16 - (picks.indexOf(sym) >= 16 ? 1 : 0) })) : null) : null;
     return e('div', { 'data-testid': 'charts-view', className: 'ui-view' },
       e('div', { className: 'ui-view__bar' },
         e(sym ? 'h2' : 'div', { className: sym ? 'ui-section-title' : undefined }, sym, sym && badge ? ' ' : null, badge),
@@ -1036,13 +1041,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
             .concat(picks.filter(function (s) { return !found.some(function (f) { return f.symbol === s; }); }).map(function (s) { return e('option', { key: s, value: s }); }))),
           e(UIC.Button, { variant: 'primary', 'data-testid': 'ch-go', onClick: function () { open(); } }, __('kcOpen', 'Open')))),
       bad ? e('p', { className: ['ui-callout', 'ui-callout--warn'].join(' '), role: 'alert' }, __('kcBadSymbol', '"{sym}" is not a market symbol.', { sym: bad })) : null,
-      picks.length ? e('div', { className: ['ui-chips', 'ui-ch-picks'].join(' '), role: 'group', 'aria-label': __('kcYourSymbols', 'Your symbols') },
-        // the first 16, plus the open symbol; "+N more" shows the rest
-        (allPicks ? picks : picks.slice(0, 16).concat(picks.indexOf(sym) >= 16 ? [sym] : [])).map(function (s) { return e(UIC.Chip, { key: s, 'data-testid': 'ch-pick', pressed: s === sym, onClick: function () { open(s); } }, s); }),
-        !allPicks && picks.length > 16 ? e(UIC.Chip, { key: 'more', 'data-testid': 'ch-pick-more', onClick: function () { setAllPicks(true); } },
-          __('kcMorePicks', '+{n} more', { n: picks.length - 16 - (picks.indexOf(sym) >= 16 ? 1 : 0) })) : null) : null,
+      base && !sym ? e(UIC.EmptyState, { text: __('kcPick', 'Pick a symbol: one you hold, one on your watchlist, or search for any other.') }, pickRow) : pickRow,
       !base ? e(UIC.EmptyState, { text: __('kcNeedWorker', 'Charts load prices through your own Worker (API Settings) or the shared price service.'), action: UI && UI.workerAction ? UI.workerAction() : null }) : null,
-      base && !sym ? e(UIC.EmptyState, { text: __('kcPick', 'Pick a symbol: one you hold, one on your watchlist, or search for any other.') }) : null,
       sym && base ? toolbar : null,
       sym && base ? active : null,
       sym && base && data.state === 'ok' ? drawRow : null,

@@ -72,6 +72,7 @@
 
   /* space, size, radius */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-7: 32px; --space-8: 48px;
+  --gap-cards: var(--space-6); /* between cards; --space-4 on phones and inside groups */
   --control-sm: 32px; --control-md: 40px; --control-lg: 44px;
   --control-h: 36px;
   --control-h-touch: 44px;
@@ -1739,7 +1740,7 @@ html[data-theme="contrast"] .command-palette, html[data-theme="contrast"] .short
    toolbar → notices → the sections of Customize Overview in a grid; the hero
    and "What it is made of" share a row when they follow each other.
    ========================================================================== */
-.ui-ov { padding: var(--space-5) var(--space-7) var(--space-8); display: flex; flex-direction: column; gap: var(--space-5); max-width: 1400px; min-width: 0; }
+.ui-ov { padding: var(--space-5) var(--space-7) var(--space-8); display: flex; flex-direction: column; gap: var(--gap-cards); max-width: 1400px; min-width: 0; }
 .ui-ov-toolbar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .ui-ov-toolbar__meta { color: var(--text-dim); font-size: var(--type-caption); flex: 1 1 220px; min-width: 0; }
 .ui-ov-toolbar__actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
@@ -1756,7 +1757,7 @@ button.ui-status:hover { background: var(--surface-2); color: var(--text); }
 .ui-status[data-state="warn"] .ui-status__dot { background: var(--warning); }
 .ui-status[data-state="bad"] .ui-status__dot { background: var(--loss); }
 
-.ui-ov-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.ui-ov-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--gap-cards); align-items: start; }
 .ui-ov-grid > * { grid-column: 1 / -1; min-width: 0; }
 .ui-ov-grid > [data-ov-section="valueChart"]:has(+ [data-ov-section="composition"]),
 .ui-ov-grid > [data-ov-section="valueChart"] + [data-ov-section="composition"] { grid-column: auto; align-self: stretch; }
@@ -1771,7 +1772,7 @@ button.ui-status:hover { background: var(--surface-2); color: var(--text); }
 .ui-ov-block { display: flex; flex-direction: column; gap: var(--space-3); }
 .ui-ov-block__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .ui-ov-block__title { margin: 0; font-size: var(--type-heading); font-weight: 600; color: var(--text); }
-.ui-ov-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-5); margin-bottom: var(--space-5); }
+.ui-ov-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--gap-cards); }
 .ui-muted { color: var(--text-dim); font-size: var(--type-body); margin: 0; }
 .ui-pad { padding: var(--space-4) var(--space-5); }
 
@@ -1869,7 +1870,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
    shared by the views that move in R3 / R4: a lead line, the view's own action,
    then cards. Legacy Card / KpiCard helpers render .ui-card / Stat now.
    ========================================================================== */
-.ui-view { padding: var(--space-5) var(--space-7) var(--space-8); display: flex; flex-direction: column; gap: var(--space-5); max-width: 1400px; min-width: 0; }
+.ui-view { padding: var(--space-5) var(--space-7) var(--space-8); display: flex; flex-direction: column; gap: var(--gap-cards); max-width: 1400px; min-width: 0; }
 .ui-view__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .ui-view__lead { margin: 0; color: var(--text-dim); font-size: var(--type-body); max-width: 72ch; }
 .ui-view__bar .ui-view__lead { flex: 1 1 260px; }
@@ -1924,7 +1925,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-tx__tools .ui-input { width: auto; }
 .ui-tx__search { width: 220px; max-width: 100%; }
 .ui-chips { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.ui-tx__layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.ui-tx__layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-cards); align-items: start; }
 .ui-tx__layout.has-detail { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); }
 .ui-tx__list { overflow: hidden; }
 .ui-tx__detail { position: sticky; top: calc(var(--control-lg) + 96px); max-height: calc(100vh - 160px); overflow: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-1); }
@@ -1980,10 +1981,10 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 /* R3.5 Dividends: the year as the answer, then sections and actions */
 .ui-div-tools { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .ui-div-tools__spacer { flex: 1; }
-.ui-div-body { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.ui-div-body { display: flex; flex-direction: column; gap: var(--gap-cards); min-width: 0; }
 
 /* R3.6 Tax & FIFO (Phase 6 B-7): the answer summary above the sections */
-.ui-tax { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-5); min-width: 0; }
+.ui-tax { display: flex; flex-direction: column; gap: var(--gap-cards); padding-top: var(--space-5); min-width: 0; }
 .ui-tax-summary { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-7); }
 .ui-tax__tools { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; padding: 0 var(--space-7) var(--space-3); border-bottom: 1px solid var(--border); }
 @media (max-width: 767px) { .ui-tax-summary, .ui-tax__tools { padding-left: var(--space-4); padding-right: var(--space-4); } }
@@ -1993,7 +1994,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
    analysis panels: small Stat tiles, a verdict line, compact tables, a
    waterfall and the returns heatmap on the gain / loss scale.
    ========================================================================== */
-.ui-stack { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.ui-stack { display: flex; flex-direction: column; gap: var(--gap-cards); min-width: 0; }
 .ui-section-title { margin: var(--space-3) 0 0; font-size: var(--type-title); font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
 .ui-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--space-3); }
 .ui-tile { background: var(--surface-2); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); min-width: 0; }
@@ -2402,7 +2403,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-jn-edit .ui-textarea { min-height: 120px; }
 
 /* savings plans */
-.ui-sp-list { display: flex; flex-direction: column; gap: var(--space-4); }
+.ui-sp-list { display: flex; flex-direction: column; gap: var(--gap-cards); }
 .ui-sp-card .ui-card__body { display: flex; flex-direction: column; gap: var(--space-4); }
 .ui-sp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
 .ui-sp-title { min-width: 0; flex: 1 1 260px; }
@@ -2567,10 +2568,10 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-tcell__sub { display: block; color: var(--text-dim); font-size: var(--type-caption); font-weight: 400; white-space: normal; }
 .ui-tcell__sub.tone-warning { color: var(--warning); }
 .ui-dh-total th, .ui-dh-total td { border-top: 2px solid var(--border-strong); font-weight: 700; }
-.ui-div-extra { padding: 0 var(--space-7) var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); max-width: 1400px; }
+.ui-div-extra { padding: 0 var(--space-7) var(--space-5); display: flex; flex-direction: column; gap: var(--gap-cards); max-width: 1400px; }
 
 /* dividend calendar */
-.ui-dc { display: flex; flex-direction: column; gap: var(--space-5); }
+.ui-dc { display: flex; flex-direction: column; gap: var(--gap-cards); }
 .ui-dc-card .ui-card__body { display: flex; flex-direction: column; gap: var(--space-4); }
 .ui-dc-nav { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .ui-dc-nav__month { min-width: 6.5rem; text-align: center; color: var(--text); font-weight: 600; font-size: var(--type-body); }
@@ -2601,7 +2602,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-dcal__key[data-kind="past"] { background: var(--surface-2); border-left-color: var(--border-strong); }
 
 /* dividend forecast and history */
-.ui-df, .ui-dh { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.ui-df, .ui-dh { display: flex; flex-direction: column; gap: var(--gap-cards); min-width: 0; }
 .ui-df-scroll { overflow-x: auto; max-width: 100%; }
 .ui-df-bars { display: flex; gap: var(--space-1); align-items: flex-end; height: 140px; }
 .ui-df-bar { flex: 0 0 32px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; padding: 0 0 2px; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; font: inherit; }
@@ -2697,7 +2698,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-callout > div + div { margin-top: 2px; }
 
 /* broker import wizard */
-.ui-bi { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.ui-bi { display: flex; flex-direction: column; gap: var(--gap-cards); min-width: 0; }
 .ui-bi-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
 .ui-bi-steps li { padding: var(--space-2) var(--space-3); text-align: center; font-size: var(--type-caption); color: var(--text-dim); background: var(--surface); border-right: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-bi-steps li:last-child { border-right: 0; }
@@ -2811,7 +2812,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-tag-drift.is-dim { color: var(--text-dim); }
 
 /* Alerts & Rules */
-.ui-rl { display: flex; flex-direction: column; gap: var(--space-5); }
+.ui-rl { display: flex; flex-direction: column; gap: var(--gap-cards); }
 .ui-rl-form { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
 .ui-rl-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .ui-rl-field .ui-input { min-width: 120px; }
@@ -2823,7 +2824,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-rl-row.is-off .ui-rows__main b { color: var(--text-dim); }
 
 /* Trash */
-.ui-trash { display: flex; flex-direction: column; gap: var(--space-5); }
+.ui-trash { display: flex; flex-direction: column; gap: var(--gap-cards); }
 .ui-trash__row { flex-wrap: wrap; }
 .ui-trash__row .ui-rows__main { flex: 1 1 14rem; }
 .ui-trash__row .ui-rows__main b { overflow: hidden; text-overflow: ellipsis; }
@@ -3055,13 +3056,13 @@ input[type="date"]:focus, input[type="month"]:focus, input[type="time"]:focus { 
 .mx-pop-list__row b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* overview banners, import dialog, view error, tax body */
-.ui-ov-banner { margin-bottom: var(--space-5); }
+.ui-ov-banner { margin-bottom: var(--gap-cards); }
 /* Audit 2026-10-24 feature 5: "Since your last visit" (since-last-visit.js). */
-.ui-since-visit { margin-bottom: var(--space-5); }
+.ui-since-visit { margin-bottom: var(--gap-cards); }
 .ui-since-visit__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .ui-since-visit__list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }
 /* Audit 2026-10-24 feature 7: "What's new" after an update (whats-new.js). */
-.ui-whats-new { margin-bottom: var(--space-5); }
+.ui-whats-new { margin-bottom: var(--gap-cards); }
 .ui-whats-new__list { margin: var(--space-3) 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--space-1); }
 .ui-whats-new__more { margin: var(--space-3) 0 0; }
 .ui-imp__pre { margin: var(--space-2) 0 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: var(--type-caption); overflow: auto; }
@@ -3197,3 +3198,16 @@ input[type="date"]:focus, input[type="month"]:focus, input[type="time"]:focus { 
 }
 .mx-tablock__card h2 { margin: 0 0 var(--space-3); font-size: var(--type-title); line-height: 1.25; }
 .mx-tablock__card p { margin: 0 0 var(--space-5); color: var(--text-dim); font-size: var(--type-body-lg); line-height: 1.5; }
+
+/* Quality pass 2026-12: spacing and list steps (DESIGN-SYSTEM § 2.3, § 6) */
+@media (max-width: 767px) { :root { --gap-cards: var(--space-4); } }
+.ui-view > .mx-empty, .ui-ov > .mx-empty { margin-bottom: 0; }
+.mx-empty > .ui-chips { margin: var(--space-4) 0 0; }
+.ui-tx__more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3) var(--space-4); padding: var(--space-4); border-top: 1px solid var(--border); }
+.ui-tag-sym svg { color: var(--text-dim); }
+/* narrow phones: a long German title keeps its last letter; a long quiet button wraps */
+@media (max-width: 374px) { .ui-pagehead .ui-pagehead__title { font-size: 1rem; } }
+@media (max-width: 767px) {
+  .ui-view__bar .ui-btn--quiet { height: auto; min-height: var(--control-lg); padding: var(--space-2) 0; line-height: 1.4; text-align: left; }
+  .ui-view__bar .ui-btn--quiet .ui-btn__label { white-space: normal; }
+}

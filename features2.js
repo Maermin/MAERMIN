@@ -110,7 +110,7 @@ function ReturnsHeatmap({ steps, points, transactions, source, theme, formatPric
     return React.createElement('div', { 'data-testid': tid + '-detail', role: 'region', 'aria-live': 'polite', 'aria-label': periodLabel(sel), className: 'ui-heat__detail' },
       React.createElement('div', { className: 'ui-heat__detail-head' },
         React.createElement('strong', null, periodLabel(sel)),
-        React.createElement(UIC.IconButton, { size: 'sm', label: __('close', 'Close'), onClick: () => setSel(null), icon: React.createElement('span', { 'aria-hidden': 'true' }, '×') })),
+        React.createElement(UIC.IconButton, { size: 'sm', label: __('close', 'Close'), onClick: () => setSel(null), icon: 'close' })),
       React.createElement('div', { className: 'ui-tiles' },
         hasValues && stat('start', __('rhdStart', 'Start value'), money(det.startValue), det.startsInside ? __('rhdStartsInside', 'nothing held before') : null),
         hasValues && stat('end', __('rhdEnd', 'End value'), money(det.endValue), det.last ? I.date(det.last) : null),
@@ -480,8 +480,8 @@ function RebalancingView({ portfolio, prices, theme, formatPrice, getCurrencySym
     // This view rebalances by ASSET CLASS. Tag-based target weights live in the Tags view.
     React.createElement('div', { className: 'ui-view__bar' },
       React.createElement('p', { className: 'ui-view__lead' }, __('rbLead', 'Compare your asset classes with the weights you choose, and see what to buy or sell to get back.')),
-      (setActiveView && window.MaerminTags) ? React.createElement(UIC.Button, { variant: 'quiet', onClick: () => setActiveView('tags') },
-        '⛯ ', (t.rebalanceByTagHint || 'Rebalance by tag instead → Tags view')) : null),
+      (setActiveView && window.MaerminTags) ? React.createElement(UIC.Button, { variant: 'quiet', icon: 'tags', onClick: () => setActiveView('tags') },
+        (t.rebalanceByTagHint || 'Rebalance by tag instead → Tags view')) : null),
 
     // No targets yet: nothing to plan until the user sets them.
     noTargets && !editing && window.MaerminUtils.emptyState({
@@ -954,7 +954,7 @@ function BrokerImportWizard({ theme, t, addToast, onImport, existing, workerUrl,
     onDrop: handleDrop, onDragOver: e => e.preventDefault(),
     'aria-label': __('biChooseCsv', 'Choose CSV file to import'), className: 'ui-bi-drop'
   }, window.MaerminUtils.clickable(() => fileRef.current?.click())),
-    h('span', { className: 'ui-bi-drop__icon', 'aria-hidden': 'true' }, '↑'),
+    h('span', { className: 'ui-bi-drop__icon', 'aria-hidden': 'true' }, window.MaerminIcon('upload', { size: 24 })),
     h('b', null, title),
     h('span', null, sub),
     extra ? h('span', { className: 'ui-note' }, extra) : null,
@@ -1384,9 +1384,9 @@ function DividendCalendarView({ portfolio, prices, metaVersion, theme, t, addToa
     h(UIC.Card, { className: 'ui-dc-card', headingLevel: 'h3', title: (t.dividendCalendar || 'Dividend Calendar'),
       subtitle: `${monthNames[month]} ${year}: ${amt(window.MaerminI18n.money(totalThisMonth, 'EUR'))} · ${__('dcYear', 'Year {y}', { y: year })}: ${amt(window.MaerminI18n.money(totalYear, 'EUR'))}`,
       action: h('div', { className: 'ui-dc-nav' },
-        h(UIC.IconButton, { size: 'sm', label: __('dcPrevMonth', 'Previous month'), onClick: () => shiftMonth(-1), icon: h('span', { 'aria-hidden': 'true' }, '←') }),
+        h(UIC.IconButton, { size: 'sm', label: __('dcPrevMonth', 'Previous month'), onClick: () => shiftMonth(-1), icon: 'arrow-left' }),
         h('span', { className: 'ui-dc-nav__month', 'aria-live': 'polite' }, `${monthNames[month]} ${year}`),
-        h(UIC.IconButton, { size: 'sm', label: __('dcNextMonth', 'Next month'), onClick: () => shiftMonth(1), icon: h('span', { 'aria-hidden': 'true' }, '→') }),
+        h(UIC.IconButton, { size: 'sm', label: __('dcNextMonth', 'Next month'), onClick: () => shiftMonth(1), icon: 'arrow-right' }),
         h(UIC.Button, { size: 'sm', variant: 'primary', 'aria-expanded': showAdd, onClick: () => setShowAdd(p => !p) }, __('dcAddBtn', '+ Dividend'))) },
 
       // Add form

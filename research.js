@@ -214,10 +214,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       !base ? e(UIC.EmptyState, { kind: 'worker', compact: true, testid: 'rs-need-worker', text: __('rsNeedWorker', 'The research page loads market data through your own Worker (API Settings) or the shared price service.'),
         action: W.MaerminUI && W.MaerminUI.workerAction ? W.MaerminUI.workerAction() : undefined }) : null,
       // your own symbols, one click away (as on Charts)
-      base && !sym && picks.length ? e('div', { className: ['ui-chips', 'ui-ch-picks'].join(' '), role: 'group', 'aria-label': __('kcYourSymbols', 'Your symbols') },
+      base && !sym ? e(UIC.EmptyState, { text: __('rsPick', 'Pick a symbol: one you hold, one on your watchlist, or any other.') }, picks.length ? e('div', { className: ['ui-chips', 'ui-ch-picks'].join(' '), role: 'group', 'aria-label': __('kcYourSymbols', 'Your symbols') },
         (allPicks ? picks : picks.slice(0, 16)).map(function (s) { return e(UIC.Chip, { key: s, 'data-testid': 'rs-pick', onClick: function () { props.onSymbol && props.onSymbol(s); } }, s); }),
-        !allPicks && picks.length > 16 ? e(UIC.Chip, { key: 'more', onClick: function () { setAllPicks(true); } }, __('kcMorePicks', '+{n} more', { n: picks.length - 16 })) : null) : null,
-      !sym ? e(UIC.EmptyState, { text: __('rsPick', 'Pick a symbol: one you hold, one on your watchlist, or any other.') }) : null,
+        !allPicks && picks.length > 16 ? e(UIC.Chip, { key: 'more', onClick: function () { setAllPicks(true); } }, __('kcMorePicks', '+{n} more', { n: picks.length - 16 })) : null) : null) : null,
       sym && base ? e(UIC.ChartFrame, { 'data-testid': 'rs-chart-card', legend: legend,
           title: e('span', { 'data-testid': 'rs-price', className: ['ui-rs-price', 'num'].join(' ') }, priceTxt(d && d.price != null ? d.price : lastClose)),
           action: e(UIC.Segmented, { label: __('rsRange', 'Range'), value: range, size: 'sm', onChange: setRange,

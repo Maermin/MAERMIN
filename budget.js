@@ -466,7 +466,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         kpi(__('bgExpenses', 'Expenses'), (m.expenses > 0 && !props.privacy ? '−' : '') + money(m.expenses), m.expenses > 0 ? 'loss' : null, 'bg-expenses'),
         kpi(__('bgSavings', 'Saved & invested'), money(m.savings), null, 'bg-savings'),
         kpi(__('bgSavingsRate', 'Savings rate'), m.savingsRate == null ? '–' : window.MaerminI18n.pct(m.savingsRate * 100, 1, true), m.savingsRate == null ? null : m.savingsRate < 0 ? 'loss' : 'gain', 'bg-rate')),
-      !st.txs.length ? e(UIC.EmptyState, { text: __('bgEmpty', 'No bookings yet. Import a bank CSV export to start.') }) : null,
+      !st.txs.length ? e(UIC.EmptyState, { text: __('bgEmpty', 'No bookings yet. Import a bank CSV export to start.'),
+        action: { label: __('bgImportCsv', 'Import bank CSV'), onClick: function () { var f = document.querySelector('[data-testid="bg-csv"]'); if (f) f.click(); } } }) : null,
       m.count ? e('div', { className: CARD }, h3(__('bgCashFlow', 'Cash flow')), e(SankeyChart, { data: sankey(m), theme: th, money: money })) : null,
       m.byCategory.length ? e('div', { className: CARD }, h3(__('bgByCategory', 'Spending by category')),
         m.byCategory.map(function (c) {
