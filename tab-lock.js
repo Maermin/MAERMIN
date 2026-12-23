@@ -171,7 +171,9 @@
         channel: new BroadcastChannel(CHANNEL_NAME),
         onFlush: function () {
           var S = window.MaerminStorage;
-          return S && typeof S.flush === 'function' ? S.flush() : null;
+          if (!S) return null;
+          // settle, not flush: a save already running must not drop the newest change
+          return typeof S.settle === 'function' ? S.settle() : S.flush();
         }
       });
       api.canWrite = ctrl.canWrite;

@@ -316,9 +316,29 @@
     return { meta: pruneTxMeta(meta, now), map: map, changed: changed };
   }
 
+  // Bookings need an id of their own: without one a row cannot be opened, deleted
+  // or tracked. Missing, repeated and already `taken` (bookings the new ones are
+  // added to) ids are replaced by one made from the content, so two devices give
+  // the same row the same id. Returns the input when nothing had to change.
+  function withIds(list, taken) {
+    var used = {}, seen = {}, changed = false;
+    (taken || []).forEach(function (tx) { if (tx && tx.id != null) used[String(tx.id)] = true; });
+    (list || []).forEach(function (tx) { if (tx && tx.id != null && tx.id !== '') seen[String(tx.id)] = true; });
+    var out = (list || []).map(function (tx) {
+      if (!tx || typeof tx !== 'object') return tx;
+      var has = tx.id != null && tx.id !== '';
+      if (has && !used[String(tx.id)]) { used[String(tx.id)] = true; return tx; }
+      var base = 'r' + contentHash(JSON.stringify([tx.symbol, tx.category, tx.type, tx.quantity, tx.price, tx.date, tx.portfolioId])), n = 0, id = base;
+      while (used[id] || (has && seen[id])) id = base + '-' + (++n);
+      used[id] = true; changed = true;
+      return Object.assign({}, tx, { id: id });
+    });
+    return changed ? out : list;
+  }
+
   function unionTransactions(localStr, remoteStr, localMeta, remoteMeta) {
-    var local = parseArray(localStr) || [];
-    var remote = parseArray(remoteStr) || [];
+    var local = withIds(parseArray(localStr) || []);
+    var remote = withIds(parseArray(remoteStr) || []);
     var lm = parseTxMeta(localMeta), rm = parseTxMeta(remoteMeta);
     var deleted = mergeStampMaps(lm.deleted, rm.deleted);
     var remoteById = {};
@@ -677,6 +697,7 @@
       if (ok && _transport === w.transport) {
         saveBase(keyHashes(w.target));
         var st = loadState();
+        delete st.restore;
         st.rev = w.rev; st.lastHash = a.hash; st.lastSyncAt = Date.now();
         saveState(st);
       }
@@ -684,13 +705,58 @@
     });
   }
   // Resolves true once the data written so far is on disk.
-  function saved(tries) {
-    if (!Storage || !Storage.flush || !Storage.isEnabled || !Storage.isEnabled()) return Promise.resolve(true);
-    return Storage.flush().then(function (ok) {
-      if (ok) return true;
-      if ((tries || 0) >= 20 || !Vault.isUnlocked()) return false;
-      return new Promise(function (r) { setTimeout(r, 50); }).then(function () { return saved((tries || 0) + 1); });
-    });
+  function saved() {
+    if (!Storage || !Storage.settle || !Storage.isEnabled || !Storage.isEnabled()) return Promise.resolve(true);
+    return Storage.settle();
+  }
+
+  // ---- after a restore -------------------------------------------------------
+  // A backup put back on a synced device is older than the copy at the
+  // destination, so a normal merge would undo it. The choice made at the restore
+  // is kept in the sync state until the next sync has carried it out:
+  //   'replace': the restored data replaces the synced data, on every device;
+  //   'merge':   the synced data stays, bookings and lists only the backup has
+  //              are added.
+  // Call before the data is written; returns a function that takes it back.
+  function prepareRestore(mode) {
+    var before = lsGet(STATE_KEY);
+    var st = { rev: 0, lastHash: null, lastSyncAt: 0 };
+    if (mode === 'replace' || mode === 'merge') st.restore = mode;
+    saveState(st);
+    return function () { try { if (before === null) localStorage.removeItem(STATE_KEY); else lsSet(STATE_KEY, before); } catch (e) {} };
+  }
+  // No sync touches local data from here on (a restore is writing it). Returns
+  // a function that switches sync back on.
+  function pause() {
+    var t = _transport;
+    _transport = null; _again = false;
+    if (_debounced) { clearTimeout(_debounced); _debounced = null; }
+    dropWaiting();
+    return function () { if (!_transport) _transport = t; };
+  }
+  // The data a sync after a restore ends with. Bookings carry stamps, so the
+  // other devices take the result over even if they have changes of their own.
+  function restoredData(local, remote, mode) {
+    var out = {}, replace = mode === 'replace';
+    Object.keys(remote).forEach(function (k) { if (syncableKey(k)) out[k] = remote[k]; });
+    Object.keys(local).forEach(function (k) { if (replace || out[k] === undefined) out[k] = local[k]; });
+    var meta = mergeTxMeta(local[TX_META_KEY], remote[TX_META_KEY]), now = Date.now();
+    var mine = withIds(parseArray(local.transactions) || []), theirs = withIds(parseArray(remote.transactions) || []);
+    var stamp = function (id) { return Math.max(now, (meta.edited[id] || 0) + 1, (meta.deleted[id] || 0) + 1); };
+    var keep = function (id) { meta.edited[id] = stamp(id); delete meta.deleted[id]; };
+    var byId = function (list) { var m = {}; list.forEach(function (tx) { if (tx && tx.id != null) m[String(tx.id)] = JSON.stringify(tx); }); return m; };
+    var a = byId(mine), b = byId(theirs);
+    if (replace && local.transactions !== undefined) {
+      Object.keys(b).forEach(function (id) { if (a[id] === undefined) { meta.deleted[id] = stamp(id); delete meta.edited[id]; } });
+      Object.keys(a).forEach(function (id) { if (a[id] !== b[id]) keep(id); });
+      out.transactions = JSON.stringify(mine);
+    } else {
+      var added = mine.filter(function (tx) { return tx && tx.id != null && b[String(tx.id)] === undefined; });
+      added.forEach(function (tx) { keep(String(tx.id)); });
+      if (added.length) out.transactions = JSON.stringify(theirs.concat(added));
+    }
+    out[TX_META_KEY] = JSON.stringify(meta);
+    return out;
   }
 
   // Full sync: pull remote → merge with local → push merged → store it here.
@@ -711,6 +777,8 @@
       });
     }).then(function (done) {
       var result = done.result;
+      // disconnected, connected elsewhere, or a backup is being restored
+      if (_transport !== transport) return { skipped: true, appliedLocal: false };
       if (!Vault.isUnlocked()) throw new Error('locked');
       if (!gateOpen() && showsChange(done)) {
         _waiting = done; pollGate();
@@ -763,14 +831,17 @@
         if (retried) result.retried = true;
         return { transport: transport, from: local, target: target, rev: rev, result: result };
       };
+      var restore = state.restore;
       if (sameData(local.data, remoteData)) return end(remoteSnap, remote.rev, { unchanged: true });
       // No local edits since the last sync: take the remote state as-is
       // (propagates edits AND deletions made on other devices).
-      if (state.lastHash && snapshotHash(local) === state.lastHash) return end(remoteSnap, remote.rev, { pulled: true });
+      if (!restore && state.lastHash && snapshotHash(local) === state.lastHash) return end(remoteSnap, remote.rev, { pulled: true });
       // The local side was read just now, so it counts as the newer one - also
       // on a device whose clock is behind.
       local.updatedAt = Math.max(local.updatedAt, (remoteSnap.updatedAt || 0) + 1);
-      var m = mergeSnapshots(local, remoteSnap, loadBase());
+      var m = restore
+        ? { merged: { v: 1, updatedAt: local.updatedAt, device: deviceId(), data: restoredData(local.data, remoteData, restore) }, conflicts: [] }
+        : mergeSnapshots(local, remoteSnap, loadBase());
       // The other device has all of it already. H-2: an account created before
       // write-auth (protected === false; an older Worker does not say) is
       // claimed with a write all the same.
@@ -786,7 +857,7 @@
         return end(m.merged, r.rev, { conflicts: m.conflicts });
       }).catch(function (e) {
         // Not uploaded, but the other device's changes are here: show them.
-        if (!e.shown && Vault.isUnlocked() && gateOpen()) { e.shown = true; apply({ from: local, target: m.merged }); }
+        if (!e.shown && !restore && _transport === transport && Vault.isUnlocked() && gateOpen()) { e.shown = true; apply({ from: local, target: m.merged }); }
         throw e;
       });
     });
@@ -917,12 +988,12 @@
     retireAccount: retireAccount, startOverAfterRotation: startOverAfterRotation,
     syncOnStart: syncOnStart, scheduleSync: scheduleSync, statusOf: statusOf,
     // storing a result while the app is in use
-    setApplyGate: setApplyGate, applyWaiting: applyWaiting, whenApplied: whenApplied, dropWaiting: dropWaiting,
+    setApplyGate: setApplyGate, prepareRestore: prepareRestore, pause: pause, applyWaiting: applyWaiting, whenApplied: whenApplied, dropWaiting: dropWaiting,
     lostChanges: lostChanges, conflictText: conflictText,
     // pure core (tested)
     applySnapshot: applySnapshot, syncableKey: syncableKey, lastDropped: function () { return _lastDropped.slice(); },
     buildSnapshot: buildSnapshot, snapshotHash: snapshotHash, mergeSnapshots: mergeSnapshots, keyHashes: keyHashes, seedBase: seedBase, LEGACY_SYNC_KEYS: LEGACY_SYNC_KEYS,
-    unionTransactions: unionTransactions, contentHash: contentHash,
+    unionTransactions: unionTransactions, withIds: withIds, contentHash: contentHash,
     trackTxChanges: trackTxChanges, mergeTxMeta: mergeTxMeta, TX_META_KEY: TX_META_KEY,
     STATE_KEY: STATE_KEY
   };
