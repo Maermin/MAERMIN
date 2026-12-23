@@ -111,11 +111,17 @@ async function pair(data) {
   const b = await device(worker);
   await b.goto(base + '/index.html');
   await b.waitForFunction(() => !!window.MaerminStorage);
-  await b.evaluate((x) => window.MaerminStorage.importEncryptedBackup(x), backup);
+  await b.evaluate(([x, pw]) => window.MaerminStorage.importEncryptedBackup(x, pw), [backup, PASSWORD]);
   await unlock(b);
   await syncedOnce(b);
   await wait(500);
   return { a, b, worker, done: async () => { await a.done(); await b.done(); } };
+}
+// Device B deletes booking 4 while A goes on.
+async function editRemote(b) {
+  const now = Date.now();
+  await put(b, { transactions: [T(1, { quantity: 50 }), T(5), T(6)], maermin_tx_meta: { deleted: { 2: now, 3: now, 4: now }, edited: { 1: now } } });
+  await sync(b);
 }
 // Device B deletes booking 2 and sets booking 1 to 50 pieces, then syncs.
 async function editOnB(b) {
@@ -176,6 +182,51 @@ try {
     await p.a.setViewportSize({ width: 390, height: 844 });
     await p.a.screenshot({ path: join(process.env.SHOTS, 'conflict-phone.png') });
   }
+  console.log('a backup is restored on a synced device:');
+  await sync(p.b); await wait(300);
+  const file = await p.a.evaluate(() => window.MaerminStorage.exportEncryptedBackup());
+  await p.a.setViewportSize({ width: 1300, height: 860 });
+  await book(p.a, T(7)); await wait(200);
+  await editRemote(p.b);
+  await sync(p.a); await wait(300);
+  const openDialog = async () => {
+    await p.a.evaluate(() => window.MaerminUI.openOverlay('settings'));
+    await p.a.getByText('Check or restore a backup').first().click();
+    await p.a.getByTestId('restore-file').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  };
+  await openDialog();
+  await p.a.getByTestId('restore-secret').fill('a wrong guess');
+  await p.a.getByRole('button', { name: 'Check backup' }).click();
+  await p.a.getByText(/does not open the backup/).waitFor({ timeout: 20000 });
+  ok('a wrong password is refused and nothing changes', (await rows(p.a)) === '1(q50),5,6,7', await rows(p.a));
+  await p.a.getByTestId('restore-secret').fill(PASSWORD);
+  await p.a.getByRole('button', { name: 'Check backup' }).click();
+  const report = p.a.getByTestId('restore-report');
+  await report.waitFor({ timeout: 20000 });
+  ok('the check says what is in the file and what is missing', /4 bookings/.test(await report.innerText()) && /1 of your current bookings is not/.test(await report.innerText()), await report.innerText());
+  if (process.env.SHOTS) {
+    await p.a.screenshot({ path: join(process.env.SHOTS, 'restore-desktop.png') });
+    await p.a.setViewportSize({ width: 390, height: 844 });
+    await p.a.screenshot({ path: join(process.env.SHOTS, 'restore-phone.png') });
+    await p.a.setViewportSize({ width: 1300, height: 860 });
+  }
+  ok('"replace" is preselected', await p.a.locator('input[name=restore-mode][value=replace]').isChecked());
+  await p.a.getByTestId('restore-go').click();
+  await p.a.waitForFunction(() => !!document.querySelector('input[type=password]') && !document.querySelector('[data-testid=restore-dialog]'), null, { timeout: 20000 });
+  await unlock(p.a);
+  await syncedOnce(p.a); await wait(500);
+  ok('the restored bookings survive the next sync', (await rows(p.a)) === '1(q50),4,5,6', await rows(p.a));
+  await sync(p.b); await wait(300);
+  ok('and reach the other device', (await rows(p.b)) === '1(q50),4,5,6', await rows(p.b));
+
+  console.log('bookings imported without an id:');
+  await p.a.keyboard.press('i');
+  const imp = p.a.locator('.ui-modal').first();
+  await imp.locator('textarea').fill(JSON.stringify({ transactions: ['AAA', 'BBB'].map((symbol) => ({ type: 'buy', category: 'stocks', symbol, quantity: 1, price: 10, date: '2026-01-02', currency: 'EUR' })) }));
+  await imp.getByRole('button', { name: /^Import/ }).last().click();
+  await wait(500);
+  const got = await p.a.evaluate(() => JSON.parse(localStorage.getItem('transactions')).map((t) => t.id));
+  ok('each one has an id of its own', got.length === 6 && got.every(Boolean) && new Set(got).size === 6, got);
   ok('no page errors', p.a.errors.length === 0 && p.b.errors.length === 0, [p.a.errors, p.b.errors]);
   await p.done();
 } catch (e) { failed++; console.error('  ✗ ' + ((e && e.stack) || e)); }

@@ -2013,6 +2013,13 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-import-runs__what { flex: 1 1 14em; min-width: 0; }
 .ui-sublabel { margin: var(--space-4) 0 var(--space-2); font-size: var(--type-body); font-weight: 600; color: var(--text-dim); }
 .ui-panel-tools { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; margin-bottom: var(--space-4); }
+/* restore-dialog.js */
+.ui-restore, .ui-restore__form { display: grid; gap: var(--space-4); }
+.ui-restore__modes { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.ui-restore__modes legend { padding: 0; margin-bottom: var(--space-2); }
+.ui-restore__opt { align-items: flex-start; }
+.ui-restore__opt input { flex: none; margin-top: 2px; }
+.ui-restore__opt .ui-note { display: block; margin: 0; font-weight: 400; }
 .ui-check.is-disabled { opacity: 0.6; cursor: default; }
 .ui-chart__actions { display: inline-flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .ui-card__head { flex-wrap: wrap; }

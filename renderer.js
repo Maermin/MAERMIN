@@ -205,7 +205,9 @@ function InvestmentTracker() {
     // never persisted over it (see the guarded persistence effects below).
     if (window.MaerminDemo && window.MaerminDemo.isActive()) return window.MaerminDemo.getTransactions();
     const saved = localStorage.getItem('transactions');
-    return window.MaerminUtils.safeParse(saved, []) || [];
+    const rows = window.MaerminUtils.safeParse(saved, []) || [];
+    // Bookings imported without an id by an earlier version get one (sync-engine withIds).
+    return Array.isArray(rows) && window.MaerminSync && window.MaerminSync.withIds ? window.MaerminSync.withIds(rows) : rows;
   });
   // PLAN-EQUITY: employee equity (equity-model.js). Every vest and purchase is
   // also a normal lot in `transactions`; syncLots keeps the two in step (an
@@ -2429,19 +2431,9 @@ function InvestmentTracker() {
   const askConfirm = (opts) => (window.MaerminUI && window.MaerminUI.confirm)
     ? window.MaerminUI.confirm(opts)
     : Promise.resolve(typeof window.confirm === 'function' ? window.confirm([opts.title, opts.message].filter(Boolean).join('\n\n')) : true);
-  // A full backup REPLACES the current data: every restore path asks first,
-  // naming the backup's date and size next to the current data.
-  const askRestoreBackup = (backup) => {
-    const sum = (window.MaerminBackup && window.MaerminBackup.summary) ? window.MaerminBackup.summary(backup) : { timestamp: null, transactionCount: null, keyCount: 0 };
-    const when = sum.timestamp ? window.MaerminI18n.date(sum.timestamp, 'dateTime') : __('unknownDate', 'an unknown date');
-    const count = sum.transactionCount == null ? __('unknownNumberOf', 'an unknown number of') : sum.transactionCount;
-    return askConfirm({
-      title: t.restoreBackupTitle || 'Replace your data with this backup?',
-      message: __('restoreBackupMsg', 'Backup from {when}: {count} transactions, {sets} data sets.\nYour current data ({current} transactions) and every setting stored in the backup will be replaced. This cannot be undone.\n\nTo keep a copy, cancel and use Data Management → Export & Backup first.', { when, count, sets: sum.keyCount, current: transactions.length }),
-      confirmLabel: t.restoreBackupConfirm || 'Replace my data',
-      danger: true
-    });
-  };
+  // Every restore goes through one dialog (restore-dialog.js): it opens the file,
+  // says what is in it and asks. null = closed, else { obj } (obj optional).
+  const [restoreDlg, setRestoreDlg] = useState(null);
 
   // C1: Automation Rules → live notifications. Evaluate the user's rules on every
   // price/transaction change and fire a toast (+ desktop notification via the
@@ -2827,7 +2819,10 @@ function InvestmentTracker() {
   // whole run: its rows that are still here go to the Trash as one entry.
   const stampImport = (txs, source) => {
     const IR = window.MaerminImportRuns;
-    if (!IR || !Array.isArray(txs) || !txs.length) return txs;
+    if (!Array.isArray(txs) || !txs.length) return txs;
+    // Rows without an id (or with one already in use) could not be opened or deleted.
+    if (window.MaerminSync && window.MaerminSync.withIds) txs = window.MaerminSync.withIds(txs, transactions);
+    if (!IR) return txs;
     const s = IR.stamp(txs, source);
     IR.save(IR.add(IR.load(), s.run));
     return s.transactions;
@@ -2923,21 +2918,10 @@ function InvestmentTracker() {
         return;
       }
       
-      if (window.MaerminBackup && window.MaerminBackup.isFullBackup(imported)) {
-        // Full backup (format: 'maermin-full'): the engine writes every saved
-        // key back to localStorage, then we reload so the feature modules
-        // (watchlist, alerts, journal, savings plans, net-worth, …) that read
-        // localStorage directly re-hydrate from the restored store.
-        // It REPLACES the current data, so ask first and say what changes.
-        const doRestore = () => {
-          const restored = window.MaerminBackup.restore(imported);
-          if (window.MaerminAuditLog) window.MaerminAuditLog.record('data.import', `Full backup restored (${restored} data keys)`);
-          addToast(t.importSuccess || 'Backup restored', 'success');
-          setImportData('');
-          setShowImportModal(false);
-          setTimeout(() => window.location.reload(), 600);
-        };
-        askRestoreBackup(imported).then(yes => { if (yes) doRestore(); }); // cancelled: the dialog and the text stay
+      if (window.MaerminRestoreDialog && window.MaerminRestoreDialog.kind(imported)) {
+        // It replaces the current data: the dialog says what is in it and asks.
+        setShowImportModal(false);
+        setRestoreDlg({ obj: imported });
         return;
       } else if (Array.isArray(imported)) {
         // Array of transactions
@@ -3127,14 +3111,8 @@ function InvestmentTracker() {
           // A full backup restores ALL data (watchlist, alerts, dividends,
           // journal, savings plans, net-worth, goals, settings, …) via the
           // engine and reloads — not just the transactions list.
-          if (window.MaerminBackup && window.MaerminBackup.isFullBackup(parsed)) {
-            // Ask first, like the quick Import dialog (cancel keeps the text).
-            if (!(await askRestoreBackup(parsed))) return;
-            const restored = window.MaerminBackup.restore(parsed);
-            if (window.MaerminAuditLog) window.MaerminAuditLog.record('data.import', `Full backup restored (${restored} data keys)`);
-            addToast(__('backupRestoredReload', 'Backup restored — reloading…'), 'success');
-            setImportText('');
-            setTimeout(() => window.location.reload(), 600);
+          if (window.MaerminRestoreDialog && window.MaerminRestoreDialog.kind(parsed)) {
+            setRestoreDlg({ obj: parsed });
             return;
           }
           imported = Array.isArray(parsed) ? parsed : (parsed.transactions || []);
@@ -3208,10 +3186,7 @@ function InvestmentTracker() {
         React.createElement('div', { className: 'ui-actions' },
           React.createElement(UIC.Button, { variant: 'primary', icon: 'download', onClick: createBackup }, __('dmJsonBackup', 'JSON Backup'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmFullRestore', '— full restore'))),
           React.createElement(UIC.Button, { icon: 'download', onClick: exportData }, __('dmExportCsv', 'Export CSV'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmSpreadsheet', '— spreadsheet'))),
-          // Phase 3: restoring used to mean opening the file and pasting it
-          // into Manual Import. Same confirm-and-restore path as pasting.
-          React.createElement(UIC.Button, { 'data-testid': 'restore-from-file', icon: 'upload', disabled: importing,
-            onClick: () => pickTextFile('.json,application/json', (txt) => handleImport(txt)) }, __('dmRestoreFile', 'Restore from file…'))
+          React.createElement(UIC.Button, { 'data-testid': 'restore-from-file', icon: 'upload', onClick: () => setRestoreDlg({}) }, __('dmRestoreFile', 'Check or restore a backup…'))
         ),
         React.createElement('p', { className: 'ui-note' },
           __('dmBackupHint', 'The JSON backup is not encrypted. For an encrypted copy use the account menu → Backup vault (encrypted).'))
@@ -6658,27 +6633,8 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
             React.createElement('div', { className: 'mx-divider' }),
             // Encrypted vault backup (downloadVaultBackup).
             menuItem('download', t.backupVault || 'Backup vault (encrypted)', downloadVaultBackup),
-            // Restore from an encrypted backup file → reload → unlock with password.
-            menuItem('upload', t.restoreVault || 'Restore vault backup', () => {
-                const input = document.createElement('input');
-                input.type = 'file'; input.accept = 'application/json,.json';
-                input.onchange = () => {
-                  const file = input.files && input.files[0];
-                  if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    let obj; try { obj = JSON.parse(reader.result); } catch { addToast(__('backupInvalidFile', 'Invalid backup file'), 'error'); return; }
-                    askConfirm({ title: __('vaultRestoreTitle', 'Restore this encrypted backup?'), message: __('vaultRestoreMsg', "It replaces the current vault. You will need the backup's password to unlock."), confirmLabel: __('vaultReplace', 'Replace vault'), danger: true }).then((yes) => {
-                      if (!yes) return;
-                      window.MaerminStorage.importEncryptedBackup(obj)
-                        .then(() => { if (window.MaerminAuditLog) window.MaerminAuditLog.record('vault.backup.restore', 'encrypted vault backup restored'); addToast(__('backupRestoredReload', 'Backup restored — reloading…'), 'success'); setTimeout(() => window.location.reload(), 800); })
-                        .catch((e) => addToast(__('restoreFailedMsg', 'Restore failed: {msg}', { msg: (e && e.message) || (t.error || 'Error') }), 'error'));
-                    });
-                  };
-                  reader.readAsText(file);
-                };
-                input.click();
-              }),
+            // Check or restore a backup file (restore-dialog.js).
+            menuItem('upload', t.restoreVault || 'Check or restore a backup', () => { setShowSettings(false); setRestoreDlg({}); }),
             menuItem('log', t.securityLog || 'Security log', () => { setShowSettings(false); setShowAuditLog(true); }),
             React.createElement('div', { className: 'mx-divider' }),
             menuItem('logout', t.logout || 'Logout', () => { if (window.MaerminAuth) window.MaerminAuth.logout(); }, true)
@@ -6698,6 +6654,8 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
     renderOnboardingWizard(),
     renderRecoveryKitModal(),
     renderSecurityModal(),
+    restoreDlg && window.MaerminRestoreDialog && React.createElement(window.MaerminRestoreDialog.Dialog, {
+      obj: restoreDlg.obj, transactions, onClose: () => setRestoreDlg(null), onRestore: __maerminRestore }),
 
     // Command Palette
     window.CommandPalette && React.createElement(window.CommandPalette, {
@@ -6760,6 +6718,24 @@ function __maerminUnmount() {
   root.render(null);
   // Drop cached market data that reveals holdings; it is re-read on unlock.
   try { if (window.MaerminMarket) { window.MaerminMarket.set('priceHistory', {}); window.MaerminMarket.set('prices', {}); } } catch (e) {}
+}
+// Put a backup back: the app is closed first, so nothing it still holds can be
+// written over the restored data, and the page reloads once all of it is stored
+// (it used to reload after 600 ms, finished or not). When it fails, the app opens
+// again on the data from before.
+function __maerminRestore(opts) {
+  const R = window.MaerminRestoreDialog;
+  __maerminMounted = false;
+  ReactDOM.flushSync(() => root.render(React.createElement(window.MaerminUI.EmptyState, { kind: 'loading', text: __('rbWorking', 'Restoring the backup. Keep this page open…') })));
+  R.restore(opts).then(() => {
+    const vault = R.kind(opts.obj) === 'vault';
+    if (window.MaerminAuditLog) window.MaerminAuditLog.record(vault ? 'vault.backup.restore' : 'data.import', vault ? 'encrypted vault backup restored' : 'Full backup restored');
+    window.location.reload();
+  }, (e) => {
+    if (window.MaerminVault && !window.MaerminVault.isUnlocked()) { window.location.reload(); return; }
+    __maerminRender();
+    window.MaerminUI.add(R.errorText(e), 'error', 20000);
+  });
 }
 // Cloud sync pulls once after every unlock, before the catch-up writers
 // (interest, dividends, savings plans) may book anything: they wait for

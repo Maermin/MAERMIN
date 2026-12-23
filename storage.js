@@ -128,6 +128,7 @@
   SENSITIVE_KEYS.forEach(function (k) { sensitiveSet[k] = true; });
 
   // Infra keys that must always stay native plaintext (never rerouted).
+  var SCHEMA_VERSION_KEY = 'maermin_schema_version'; // migrations.js VERSION_KEY
   var INFRA_KEYS = {};
   [BLOB_KEY, BACKUP_KEY, ATREST_FLAG, 'maermin_auth_session',
    (Vault && Vault.META_KEY) || 'maermin_vault_meta'].forEach(function (k) { INFRA_KEYS[k] = true; });
@@ -248,6 +249,27 @@
     if (H && typeof H.reportSave === 'function') { try { H.reportSave(ok, err); } catch (e) { /* reporting must not break saving */ } }
   }
   function flush() { return persist(); }
+  // flush() starts one save and is refused while another one runs. This one
+  // waits for it and goes on until nothing is left to write: resolves true when
+  // every change made so far is stored, false when saving keeps failing.
+  function settle() {
+    var fails = 0;
+    var unsaved = function () {
+      return !!persistTimer || (idbBackend() && Object.keys(dirty).some(function (n) { return !damaged[n]; }));
+    };
+    function step() {
+      if (!mem) return closing.then(function () { return true; });
+      if (persisting) return running.then(step, step);
+      if (rotating) return rotation.then(step, step);
+      if (!fails && !unsaved()) return Promise.resolve(true);
+      return persist().then(function (ok) {
+        if (ok) { fails = 0; return step(); }
+        if (!Vault || !Vault.isUnlocked() || ++fails >= 3) return false;
+        return new Promise(function (r) { setTimeout(r, 50); }).then(step);
+      });
+    }
+    return step();
+  }
 
   // ---- hydrate (unlock → memory) -------------------------------------------
   // Reads the ciphertext blob and decrypts into `mem`, then installs the shim.
@@ -326,7 +348,7 @@
     return IDB.set(BLOB_KEY, env).then(function () {
       try { lsBlobRemove(); } catch (e) {} // keep a single source of truth
       return true;
-    }).catch(function () { try { lsBlobWrite(env); } catch (e) {} return true; }); // IDB write failed → LS
+    }).catch(function () { lsBlobWrite(env); return true; }); // IDB write failed → LS; when that is full too, the caller must know
   }
   function blobDel() {
     var IDB = idbBackend();
@@ -589,14 +611,21 @@
   function rekey(handle) {
     if (!handle || typeof handle.commit !== 'function') return Promise.reject(new Error('no-rotation'));
     if (damagedKeys().length) return Promise.reject(new Error('damaged-data')); // the old records are deleted at the end
+    return replaceStore(handle, function () { return mem ? Object.assign({}, mem) : null; }, function () {
+      if (Object.keys(dirty).length) schedulePersist();
+    });
+  }
+  // The staged write used by rekey() and an encrypted restore: `source()` gives
+  // the data to store under the handle's key, `committed()` runs in the same
+  // tick as the commit. Fails without a trace before the commit point.
+  function replaceStore(handle, source, finished, committed) {
     var wait = function () { return persisting ? new Promise(function (r) { setTimeout(r, 50); }).then(wait) : Promise.resolve(); };
     return (rotation = wait().then(function () {
       rotating = true;
       var IDB = idbBackend();
-      var snapshot = mem ? Object.assign({}, mem) : null;
-      var staged;
+      var snapshot = source();
+      var staged, newMap = {}, done = false;
       if (snapshot && IDB) {
-        var newMap = {};
         staged = Promise.all(Object.keys(snapshot).map(function (name) {
           var id = recId(); newMap[name] = id;
           return handle.encrypt(snapshot[name], recCtx(name)).then(function (env) { return IDB.set(recKey(id), env); });
@@ -610,24 +639,33 @@
       } else staged = Promise.resolve({ kind: 'none' });
       return staged.then(function (st) {
         handle.commit();                                   // <- commit point
+        done = true;
         var oldMap = _manifest || {};
         if (st.kind === 'idb') _manifest = st.map;         // a lock from here on saves under the new ids
-        var done;
+        if (committed) committed();
+        var after;
         if (st.kind === 'idb') {
-          done = IDB.set(MANIFEST_KEY, st.env).then(function () { return IDB.del(MANIFEST_NEXT); }).then(function () {
+          after = IDB.set(MANIFEST_KEY, st.env).then(function () { return IDB.del(MANIFEST_NEXT); }).then(function () {
             return Promise.all(Object.keys(oldMap).map(function (n) { return IDB.del(recKey(oldMap[n])); }));
           }).then(function () { return blobDel(); });
         } else if (st.kind === 'blob') {
           lsBlobWrite(st.env);
           try { (nativeRemove || Storage.prototype.removeItem).call(window.localStorage, BLOB_NEXT); } catch (e) {}
-          done = Promise.resolve();
-        } else done = Promise.resolve();
-        return done.then(function () {
+          after = Promise.resolve();
+        } else after = Promise.resolve();
+        return after.then(function () {
           rotating = false;
-          if (Object.keys(dirty).length) schedulePersist();
+          finished();
           return handle;
         });
-      }).catch(function (e) { rotating = false; throw e; });
+      }).catch(function (e) {
+        rotating = false;
+        if (!done && committed) { // a restore: free the space now (a rotation leaves its copy to the next unlock)
+          if (IDB) Object.keys(newMap).map(function (n) { return recKey(newMap[n]); }).concat(MANIFEST_NEXT).forEach(function (k) { IDB.del(k).catch(function () {}); });
+          else { try { (nativeRemove || Storage.prototype.removeItem).call(window.localStorage, BLOB_NEXT); } catch (x) {} }
+        }
+        throw e;
+      });
     }));
   }
 
@@ -682,8 +720,9 @@
     if (!metaRaw) return Promise.reject(new Error('no-vault'));
     return blobGet().then(function (existingBlob) {
       var blobP;
-      if (existingBlob) blobP = Promise.resolve(existingBlob);
-      else if (Vault && Vault.isUnlocked()) blobP = Vault.encryptJSON(snapshotPlaintext(), CTX_BLOB);
+      // the data as it is now; a stored blob can be older than the last change
+      if (Vault && Vault.isUnlocked() && (mem || !isEnabled())) blobP = Vault.encryptJSON(snapshotPlaintext(), CTX_BLOB);
+      else if (existingBlob) blobP = Promise.resolve(existingBlob);
       else return Promise.reject(new Error('locked'));
       return blobP.then(function (blob) {
         var meta;
@@ -693,24 +732,63 @@
     });
   }
 
-  function importEncryptedBackup(obj) {
-    if (!obj || obj.format !== 'maermin-vault-backup' || !obj.meta || typeof obj.blob !== 'string') {
-      return Promise.reject(new Error('bad-backup'));
-    }
+  function backupProblem(obj) {
+    if (!obj || obj.format !== 'maermin-vault-backup' || !obj.meta || typeof obj.blob !== 'string') return true;
     // SEC-004: only a meta the vault can safely use replaces the current one.
-    if (Vault && Vault.validateMeta && !Vault.validateMeta(obj.meta).ok) return Promise.reject(new Error('bad-backup'));
-    if (!Vault || !Vault.envelopeVersion || !Vault.envelopeVersion(obj.blob)) return Promise.reject(new Error('bad-backup'));
+    if (Vault && Vault.validateMeta && !Vault.validateMeta(obj.meta).ok) return true;
+    return !Vault || !Vault.envelopeVersion || !Vault.envelopeVersion(obj.blob);
+  }
+
+  // Open a backup file with its password or recovery code. Changes nothing.
+  // Resolves { exportedAt, data (storage key -> string), handle }; rejects
+  // 'bad-backup' or 'bad-password'.
+  function openEncryptedBackup(obj, secret) {
+    if (backupProblem(obj)) return Promise.reject(new Error('bad-backup'));
+    return Vault.openMeta(obj.meta, secret).then(function (handle) {
+      return handle.decryptJSON(obj.blob, CTX_BLOB).then(function (data) {
+        if (!data || typeof data !== 'object') throw new Error('bad-backup');
+        return { exportedAt: obj.exportedAt, data: data, handle: handle };
+      }, function () { throw new Error('bad-backup'); });
+    });
+  }
+
+  // Replace this device's vault by a backup. With `secret` (the backup's password
+  // or recovery code; the app always asks for it) the backup is opened first and
+  // written with the staged write of the key rotation: until its commit point the
+  // current vault stays as it is, whatever fails. Afterwards this page holds no
+  // data and saves nothing: reload.
+  // Older data goes through the (idempotent) migrations again at the next start.
+  function importEncryptedBackup(obj, secret) {
+    if (backupProblem(obj)) return Promise.reject(new Error('bad-backup'));
     var ls = window.localStorage;
-    uninstallShim(); mem = null;
-    (nativeSet || Storage.prototype.setItem).call(ls, metaKeyName(), JSON.stringify(obj.meta));
-    (nativeSet || Storage.prototype.setItem).call(ls, ATREST_FLAG, '1');
-    // Drop any stale per-key manifest so the next unlock hydrates from THIS
-    // imported blob (which then re-migrates to fresh per-key records). Orphaned
-    // old record blobs are harmless (random ids, encrypted, unreferenced).
-    var IDB = idbBackend();
-    _manifest = null; dirty = {}; damaged = {};
-    var pre = IDB ? IDB.del(MANIFEST_KEY).then(function () {}, function () {}) : Promise.resolve();
-    return pre.then(function () { return blobSet(obj.blob); }).then(function () { return true; });
+    var native = function (k, v) { (nativeSet || Storage.prototype.setItem).call(ls, k, v); };
+    var switched = function () {
+      native(ATREST_FLAG, '1');
+      try { native(SCHEMA_VERSION_KEY, '0'); } catch (e) { /* the migrations can run later */ }
+      installShim();           // with no data in memory it drops every write of this page
+      mem = null; dirty = {}; damaged = {}; batch = [];
+      if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+      // Unencrypted data of this device (encryption at rest was off) is replaced too.
+      SENSITIVE_KEYS.forEach(function (k) { try { (nativeRemove || Storage.prototype.removeItem).call(ls, k); } catch (e) {} });
+    };
+    if (secret !== undefined) {
+      return openEncryptedBackup(obj, secret).then(function (b) {
+        var data = {};
+        Object.keys(b.data).forEach(function (k) { if (isSensitive(k) && typeof b.data[k] === 'string') data[k] = b.data[k]; });
+        return replaceStore(b.handle, function () { return data; }, function () {}, switched);
+      }).then(function () { return true; });
+    }
+    // Without a password the file cannot be checked. The new data is stored
+    // first; when that fails nothing was replaced.
+    return settle().then(function () { return blobSet(obj.blob); }).then(function () {
+      native(metaKeyName(), JSON.stringify(obj.meta));
+      switched();
+      // Drop the per-key manifest so the next unlock reads THIS blob (which then
+      // moves to fresh per-key records). Old records are encrypted and unreferenced.
+      _manifest = null;
+      var IDB = idbBackend();
+      return IDB ? IDB.del(MANIFEST_KEY).then(function () {}, function () {}) : undefined;
+    }).then(function () { return true; });
   }
 
   // Best-effort flush when the tab is hidden/closed.
@@ -736,6 +814,7 @@
     hydrate: hydrate,
     persist: persist,
     flush: flush,
+    settle: settle,
     rekey: rekey,
     damagedKeys: damagedKeys,
     releaseDamaged: releaseDamaged,
@@ -743,6 +822,7 @@
     snapshotPlaintext: snapshotPlaintext,
     restoreBackup: restoreBackup,
     exportEncryptedBackup: exportEncryptedBackup,
+    openEncryptedBackup: openEncryptedBackup,
     importEncryptedBackup: importEncryptedBackup,
     BLOB_KEY: BLOB_KEY,
     BACKUP_KEY: BACKUP_KEY,

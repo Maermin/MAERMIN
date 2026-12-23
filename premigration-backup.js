@@ -204,13 +204,17 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         confirmLabel: __('pmbRestore', 'Restore copy'), cancelLabel: __('cancel', 'Cancel')
       }, function () {
         setBusy(true);
+        // a synced device would undo it with the next sync
+        var SY = window.MaerminSync, resume = null, undo = null;
+        if (SY && SY.prepareRestore && SY.getConfig && SY.getConfig()) { resume = SY.pause(); undo = SY.prepareRestore('replace'); }
         restore().then(function (n) {
           if (window.MaerminAuditLog) window.MaerminAuditLog.record('data.import', 'Pre-migration copy restored (' + n + ' data keys)');
           toast(__('backupRestoredReload', 'Backup restored — reloading…'), 'success');
           var S = window.MaerminStorage;
-          var flushed = (S && S.flush) ? Promise.resolve(S.flush()).catch(function () {}) : Promise.resolve();
+          var flushed = (S && S.settle) ? Promise.resolve(S.settle()).catch(function () {}) : Promise.resolve();
           flushed.then(function () { setTimeout(function () { window.location.reload(); }, 600); });
         }, function (err) {
+          if (undo) { undo(); resume(); }
           setBusy(false);
           toast(__('pmbFailed', 'That did not work: {msg}', { msg: (err && err.message) || '' }), 'error');
         });

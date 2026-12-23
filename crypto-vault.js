@@ -369,6 +369,50 @@
       .then(function (plain) { return plain === WRAP_CHECK_PLAINTEXT; }, function () { return false; });
   }
 
+  // Open the vault described by `meta` (an encrypted backup's) with its password
+  // or recovery code, without touching this vault or the session. Resolves a
+  // handle like prepareRotation(): encrypt / decrypt with that vault's data key,
+  // and commit(), which makes `meta` this device's vault. Rejects 'bad-password'.
+  function openMeta(meta, secret) {
+    if (!isSupported()) return Promise.reject(new Error('crypto-unsupported'));
+    if (!validateMeta(meta).ok) return Promise.reject(new Error('bad-backup'));
+    if (!secret) return Promise.reject(new Error('empty-password'));
+    var byPassword = function () {
+      return derive(checkedKdf(meta.kdf, meta.params), secret, b64decode(meta.salt), meta.params).then(function (derived) {
+        if (!meta.pwWrap) return derived;
+        return importAesKey(derived).then(function (kek) { return decryptWith(kek, meta.pwWrap); }).then(b64decode);
+      });
+    };
+    var byRecovery = function () {
+      var rec = meta.recovery, code = rec && normalizeRecoveryCode(secret);
+      if (!code) return Promise.reject(new Error('bad-password'));
+      return deriveRecoveryWrapKey(code, b64decode(rec.salt), rec.kdf, rec.params)
+        .then(function (kek) { return decryptWith(kek, rec.wrappedKey); }).then(b64decode);
+    };
+    var check = function (raw) {
+      return importAesKey(raw).then(function (key) {
+        return decryptWith(key, meta.wrapCheck).then(function (plain) {
+          if (plain !== WRAP_CHECK_PLAINTEXT) throw new Error('bad-password');
+          return key;
+        });
+      });
+    };
+    var session = _key;
+    return byPassword().then(check).catch(function () { return byRecovery().then(check); }).then(function (key) {
+      return {
+        encrypt: function (pt, context) { return encryptWith(key, pt, context); },
+        encryptJSON: function (obj, context) { return encryptWith(key, JSON.stringify(obj), context); },
+        decryptJSON: function (env, context) { return decryptWith(key, env, context).then(JSON.parse); },
+        commit: function () {
+          // locked (or another key) meanwhile: its final save belongs to the old vault
+          if (_key !== session) throw new Error('locked');
+          writeMeta(meta);
+          return true;
+        }
+      };
+    }, function () { throw new Error('bad-password'); });
+  }
+
   // SEC-017: a NEW random data key, so credentials that ever wrapped the old
   // one (an old password, recovery code or passkey, also in old copies of the
   // meta) no longer open what is written from now on. prepareRotation() builds
@@ -734,6 +778,7 @@
     enrollRecovery: enrollRecovery,
     confirmRecovery: confirmRecovery,
     unlockWithRecovery: unlockWithRecovery,
+    openMeta: openMeta,
     hasRecovery: hasRecovery,
     removeRecovery: removeRecovery,
     // constants (for storage.js / tests)
