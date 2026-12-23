@@ -930,6 +930,15 @@ function InvestmentTracker() {
   // Best effort: without a Worker / offline the views fall back to the recorded
   // snapshots and the refresh history as before. Never runs in demo mode.
   // Demo mode: the sample series of MaerminDemo, in memory only (never saved).
+  // A fund for the Vorabpauschale: the user's fund type, else the look-through
+  // heuristic. Its closes start on 1 January of the first purchase's year.
+  const isTaxFund = (cat, sym, name) => {
+    if (cat !== 'stocks' || taxJurisdiction !== 'de') return false;
+    const GT = window.TaxCalculationEngine && window.TaxCalculationEngine.GermanTax, LT = window.MaerminLookThrough;
+    let types = {};
+    try { types = (GT && GT.loadFundTypes) ? GT.loadFundTypes() : {}; } catch (e) {}
+    return (!!types[sym] && types[sym] !== 'none') || !!(LT && LT.isFundCandidate && LT.isFundCandidate(sym, name));
+  };
   const demoCloses = () => (window.MaerminDemo && window.MaerminDemo.closeHistory) ? window.MaerminDemo.closeHistory(window.MaerminUtils.todayISO()) : null;
   const [closeHistory, setCloseHistory] = useState(() => !window.MaerminCloseHistory ? null : demoMode ? demoCloses() : window.MaerminCloseHistory.load());
   const closeStoreRef = useRef(closeHistory);
@@ -943,7 +952,7 @@ function InvestmentTracker() {
     // suffixes (EUNL -> EUNL.DE) the history needs, and it gets the first go at
     // the Worker's and CoinGecko's request limits.
     if (!CH || demoMode || !lastRefresh) return;
-    const need = CH.need(historyTx);
+    const need = CH.need(historyTx, { yearStart: isTaxFund });
     const keys = Object.keys(need);
     if (!keys.length) return;
     const rawBase = (marketWorker || '').trim().replace(/\/$/, '');
@@ -958,7 +967,7 @@ function InvestmentTracker() {
     let suffixCache = {};
     try { suffixCache = JSON.parse(localStorage.getItem('maermin_symbol_suffix') || '{}') || {}; } catch (e) {}
     CH.sync({
-      transactions: historyTx, store: closeStoreRef.current || CH.load(), workerBase, suffixCache,
+      transactions: historyTx, store: closeStoreRef.current || CH.load(), workerBase, suffixCache, yearStart: isTaxFund,
       // live EUR price: a Yahoo coin pair far off it is another coin
       priceOf: (sym) => { const s = String(sym || ''); return prices[s] || prices[s.toLowerCase()] || prices[s.toUpperCase()] || 0; }
     }).then((res) => {
@@ -1043,6 +1052,10 @@ function InvestmentTracker() {
     });
     return out;
   }, [closeHistory, fxAt, exchangeRate, demoMode]);
+
+  // Year-boundary prices for the tax view: the refresh history plus the closes.
+  const taxPriceHistory = useMemo(() => (window.MaerminGermanTaxView && window.MaerminGermanTaxView.withCloses)
+    ? window.MaerminGermanTaxView.withCloses(priceHistory, closeSeriesEUR) : priceHistory, [priceHistory, closeSeriesEUR]);
 
   // Value path of the ACTIVE portfolio. Today is valued at this session's quote
   // where one was fetched (else the last close); quantities are adjusted with
@@ -1778,7 +1791,7 @@ function InvestmentTracker() {
       const s = TS ? TS.load() : null;
       const LT = window.MaerminLookThrough;
       const fc = VF.forecast(transactions, {
-        asOf: today, priceHistory, prices, exchangeRate,
+        asOf: today, priceHistory: taxPriceHistory, prices, exchangeRate,
         fundTypes: GT.loadFundTypes(), vapRecords: GT.loadVapRecords(), basiszinsOverrides: GT.loadBasiszinsOverrides(),
         freistellungsauftrag: s ? s.freistellungsauftrag : 1000, kirchensteuer: s ? s.kirchensteuer : GT.loadKirchensteuerRate(),
         isFund: (sym, name) => !!(LT && LT.isFundCandidate && LT.isFundCandidate(sym, name))
@@ -1794,13 +1807,13 @@ function InvestmentTracker() {
       } catch (e) {}
       VF.saveReminded(VF.markReminded(state, fc.year));
     } catch (e) {}
-  }, [transactions, prices, demoMode, taxJurisdiction]);
+  }, [transactions, prices, taxPriceHistory, demoMode, taxJurisdiction]);
 
   // P5-5.1: what the push reminders are planned from. Read fresh each time
   // (a ref keeps the latest props), so the effect below and the Settings panel
   // send the same plan.
   const pushInputRef = useRef(null);
-  pushInputRef.current = { transactions, portfolio, prices, priceHistory, exchangeRate, taxJurisdiction };
+  pushInputRef.current = { transactions, portfolio, prices, priceHistory: taxPriceHistory, exchangeRate, taxJurisdiction };
   // An amount in euros, with the original in brackets when it is in another currency.
   const moneyInEUR = (v, cur) => {
     const I = window.MaerminI18n;
@@ -5236,12 +5249,8 @@ function InvestmentTracker() {
       ? window.MaerminTaxReport.kpis(taxReport)
       : { realizedGains: 0, shortTerm: 0, longTerm: 0, taxLiability: 0 };
 
-    // Years that have any transaction, newest first (plus the current year).
-    const availableYears = (() => {
-      const set = new Set([new Date().getFullYear()]);
-      transactions.forEach(tx => { if (tx.date) set.add(new Date(tx.date).getFullYear()); });
-      return Array.from(set).filter(y => y > 1990 && y < 2100).sort((a, b) => b - a);
-    })();
+    // Every year since the first transaction, newest first.
+    const availableYears = window.MaerminGermanTaxView.taxYears(transactions, new Date().getFullYear());
 
     // R4.6: the view layout, year / rules / exports on the shared Select and Button, taxpayer fields, Stat tiles
     const UIC = window.MaerminComponents;
@@ -5310,7 +5319,7 @@ function InvestmentTracker() {
       // ordered computation. Only relevant for the German jurisdiction.
       taxJurisdiction === 'de' && window.MaerminGermanTaxView && window.MaerminGermanTaxView.Panel &&
         React.createElement(window.MaerminGermanTaxView.Panel, {
-          transactions, portfolio, prices, priceHistory, year: currentYear, exchangeRate, fxAt,
+          transactions, portfolio, prices, priceHistory: taxPriceHistory, year: currentYear, exchangeRate, fxAt,
           theme: currentTheme, t, formatPrice, getCurrencySymbol,
           onChange: () => setTaxSettingsRev(r => r + 1)
         }),
@@ -5324,7 +5333,7 @@ function InvestmentTracker() {
       // P5-4.3: the Vorabpauschale expected for the coming January and the
       // cash needed on the clearing account.
       taxJurisdiction === 'de' && window.MaerminVapForecast && React.createElement(window.MaerminVapForecast.Panel, {
-        theme: currentTheme, transactions, prices, priceHistory, exchangeRate, portfolios, rev: taxSettingsRev,
+        theme: currentTheme, transactions, prices, priceHistory: taxPriceHistory, exchangeRate, portfolios, rev: taxSettingsRev,
         formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
       }),
       // P5-4.4: December plan - sell and buy back to use the rest of the

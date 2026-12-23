@@ -45,11 +45,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return m === 1 ? y - 1 : y;
   }
 
-  // First working day of a year: 1 January is a holiday; a Saturday is a
-  // working day (Werktag), a Sunday is not.
+  // First working day of a year: 1 January is a holiday, Saturdays and Sundays
+  // do not count (BMF 13.1.2026: received on 4 January 2027, a Monday).
   function firstWorkingDay(year) {
     var d = new Date(Date.UTC(year, 0, 2));
-    if (d.getUTCDay() === 0) d.setUTCDate(3);
+    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
     return d.toISOString().slice(0, 10);
   }
 
@@ -80,7 +80,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var asOf = ymd(opts.asOf) || (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
     var year = opts.year || valueYear(asOf);
     var live = year === parseInt(asOf.slice(0, 4), 10);
-    var basiszins = GT.basiszinsFor(year, opts.basiszinsOverrides || {});
+    var basiszins = GT.basiszinsInfo(year, opts.basiszinsOverrides || {}).rate; // null: not published
     var k = num(opts.kirchensteuer);
     var fx = num(opts.exchangeRate);
     var records = opts.vapRecords || {};
@@ -89,7 +89,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
     var rows = [];
     fundSymbols(txs, opts).forEach(function (f) {
-      var pre = TV.prefillRow(txs, opts.priceHistory || {}, f.symbol, year, fx);
+      var pre = TV.prefillRow(txs, opts.priceHistory || {}, f.symbol, year, fx, asOf);
       if (!(pre.shares > 1e-9)) return;
       // Live prices and the price history are EUR (metrics.js priceEUR).
       var valueStart = pre.valueStart != null ? pre.valueStart : null;
@@ -103,6 +103,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         basisertrag: 0, vorabpauschale: 0, tfRate: 0, taxable: 0, tax: 0, source: 'estimate', missing: null };
       if (saved != null && num(saved) > 0) {
         row.vorabpauschale = num(saved); row.source = 'saved';
+      } else if (basiszins == null) {
+        row.missing = 'rate';
       } else if (valueStart == null) {
         row.missing = 'start';
       } else if (valueEnd == null) {
@@ -219,7 +221,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var dateText = I18N.date ? I18N.date(fc.deemedOn) : fc.deemedOn;
 
     return e(UIC.Card, { 'data-testid': 'vap-forecast-panel', className: 'ui-taxp', headingLevel: 'h3', title: (window.MaerminGlossary ? e(window.MaerminGlossary.Term, { id: 'vorabpauschale' }, __('vfTitle', 'Vorabpauschale forecast {y}', { y: fc.year })) : __('vfTitle', 'Vorabpauschale forecast {y}', { y: fc.year })),
-      subtitle: __('vfIntro', 'What your funds are expected to trigger for {y}, deemed received on {date}. The bank debits the tax then, so the cash has to be on the clearing account. Basiszins {rate}.',
+      subtitle: fc.basiszins == null ? __('vfIntroNoRate', 'What your funds are expected to trigger for {y}, deemed received on {date}. MAERMIN has no Basiszins for {y} yet: the BMF publishes it in January of the year. You can enter it under German fund taxation.', { y: fc.year, date: dateText }) : __('vfIntro', 'What your funds are expected to trigger for {y}, deemed received on {date}. The bank debits the tax then, so the cash has to be on the clearing account. Basiszins {rate}.',
         { y: fc.year, date: dateText, rate: I18N.pct(fc.basiszins * 100, 2) }) },
       !fc.rows.length ? window.MaerminUtils.emptyState({ compact: true, testid: 'vf-empty', text: __('vfEmpty', 'No funds held at the end of {y}.', { y: fc.year }) }) :
       e('div', { className: 'ui-taxp__body' },
@@ -230,7 +232,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
                 return e('th', { key: i, scope: 'col', className: i === 0 ? 'is-sticky' : 'is-right' }, h);
               }))),
             e('tbody', null, fc.rows.map(function (r) {
-              var note = r.missing === 'start' ? __('vfMissingStart', 'no price on 1 January')
+              var note = r.missing === 'rate' ? __('vfMissingRate', 'no Basiszins yet')
+                : r.missing === 'start' ? __('vfMissingStart', 'no price on 1 January')
                 : r.missing === 'end' ? __('vfMissingEnd', 'no current price')
                 : r.source === 'saved' ? __('vfSaved', 'saved') : r.unclassified ? __('vfUnclassified', 'type not set: no Teilfreistellung') : '';
               return e('tr', { key: r.symbol, 'data-testid': 'vf-row-' + r.symbol },
@@ -242,6 +245,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
                 e('td', null, r.missing ? '–' : money(r.taxable)),
                 e('td', null, r.missing ? '–' : money(r.tax)));
             })))),
+        fc.missing ? e('p', { 'data-testid': 'vf-incomplete', role: 'status', className: ['ui-callout', 'ui-callout--warn'].join(' ') },
+          __('vfIncomplete', 'Not included below, so the amounts are too low: {list}.', { list: fc.rows.filter(function (r) { return r.missing; }).map(function (r) { return r.symbol; }).join(', ') })) : null,
         e('ul', { className: 'ui-rows' },
           line(__('vfTotalVap', 'Vorabpauschale in total'), money(fc.totals.vorabpauschale), 'vf-total'),
           line(__('vfTaxable', 'Taxable after Teilfreistellung'), money(fc.totals.taxable), 'vf-taxable'),

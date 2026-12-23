@@ -55,6 +55,80 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return best;
   }
 
+  // The price at a year boundary, or null. A price may be up to two weeks old (the
+  // last trading day of December), never months: an old refresh point must not
+  // pass for the 1 January price. Without one before 1 January, the first price
+  // of the new year stands in.
+  var BOUNDARY_DAYS = 14;
+  function boundaryPrice(history, dateISO, todayISO, orAfter) {
+    var day = todayISO && todayISO < dateISO ? todayISO : dateISO;
+    var end = new Date(day + 'T23:59:59Z').getTime(), span = BOUNDARY_DAYS * 86400000;
+    var before = null, after = null;
+    (Array.isArray(history) ? history : []).forEach(function (h) {
+      var ts = tsOf(h && h.timestamp), p = num(h && h.price);
+      if (isNaN(ts) || p == null || p <= 0) return;
+      if (ts <= end && ts >= end - span && (!before || ts > before.ts)) before = { ts: ts, p: p };
+      if (ts > end && ts <= end + span && (!after || ts < after.ts)) after = { ts: ts, p: p };
+    });
+    return before ? before.p : (orAfter && after ? after.p : null);
+  }
+
+  // The price history plus the daily closes ({ 'stocks|SYM': { closes: [[date,
+  // EUR]] } }, renderer.js closeSeriesEUR). The refresh history keeps only the
+  // last 100 points, so on its own it rarely reaches back to 1 January.
+  function withCloses(priceHistory, closeSeries) {
+    var out = Object.assign({}, priceHistory || {});
+    Object.keys(closeSeries || {}).forEach(function (k) {
+      if (k.indexOf('stocks|') !== 0) return;
+      var sym = k.slice(7), have = out[sym] || out[sym.toLowerCase()] || [];
+      out[sym] = (closeSeries[k].closes || []).map(function (c) { return { timestamp: c[0], price: c[1] }; }).concat(have);
+    });
+    return out;
+  }
+
+  // Years for the tax year list, newest first: every year from the first
+  // booking on. A year without bookings still has a Vorabpauschale to enter.
+  function taxYears(transactions, currentYear) {
+    var first = currentYear, last = currentYear;
+    (transactions || []).forEach(function (tx) {
+      var y = parseInt(String((tx && tx.date) || '').slice(0, 4), 10);
+      if (!(y > 1990 && y < 2100)) return;
+      if (y < first) first = y;
+      if (y > last) last = y;
+    });
+    var out = [];
+    for (var i = last; i >= first; i--) out.push(i);
+    return out;
+  }
+
+  // PURE: the funds the worksheet lists for a year: held at its end or sold in
+  // it (also when nothing is left today), in the portfolio now, or with a saved
+  // amount. o: { year, portfolio: [{ symbol, name }], fundTypes, isFund(symbol,
+  // name), records }.
+  function worksheetFunds(transactions, o) {
+    var types = o.fundTypes || {}, records = o.records || {}, seen = {};
+    var isFund = function (s, name) { return !!(types[s] || (o.isFund && o.isFund(s, name))); };
+    var add = function (s, name) { if (!seen[s] || (name && seen[s].name === s)) seen[s] = { symbol: s, name: name || s }; };
+    (o.portfolio || []).forEach(function (p) {
+      var s = String(p.symbol || p.name || '').toUpperCase();
+      if (s && isFund(s, p.name)) add(s, p.name);
+    });
+    var past = {};
+    (transactions || []).forEach(function (tx) {
+      if (!tx || (tx.type !== 'buy' && tx.type !== 'sell') || tx.category !== 'stocks') return;
+      var s = String(tx.symbol || '').toUpperCase();
+      if (!s) return;
+      var p = past[s] || (past[s] = { name: '', sold: false });
+      if (tx.symbolName || tx.name) p.name = tx.symbolName || tx.name;
+      if (tx.type === 'sell' && String(tx.date || '').slice(0, 4) === String(o.year)) p.sold = true;
+    });
+    Object.keys(past).forEach(function (s) {
+      if (seen[s] || !isFund(s, past[s].name)) return;
+      if (past[s].sold || (records[s] && records[s][o.year] != null) || qtyAt(transactions, s, o.year + '-12-31T23:59:59Z') > 1e-9) add(s, past[s].name);
+    });
+    return Object.keys(seen).sort().map(function (s) { return seen[s]; });
+  }
+
   function ledgerMod() {
     if (typeof window !== 'undefined' && window.MaerminLedger) return window.MaerminLedger;
     try { return require('./ledger.js'); } catch (e) { return null; }
@@ -92,15 +166,15 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   // standard simplification (the month factor covers intra-year purchases);
   // everything stays editable in the UI. The price history is EUR;
   // exchangeRate converts USD distributions.
-  function prefillRow(transactions, priceHistory, symbol, year, exchangeRate) {
+  function prefillRow(transactions, priceHistory, symbol, year, exchangeRate, todayISO) {
     var GT = moduleGermanTax();
     var sym = String(symbol || '').toUpperCase();
     var startISO = year + '-01-01';
     var endISO = year + '-12-31';
     var history = (priceHistory || {})[sym] || (priceHistory || {})[sym.toLowerCase()] || (priceHistory || {})[symbol] || null;
     var shares = qtyAt(transactions, sym, endISO + 'T23:59:59Z');
-    var pStart = priceAt(history, startISO + 'T23:59:59Z');
-    var pEnd = priceAt(history, endISO + 'T23:59:59Z');
+    var pStart = boundaryPrice(history, startISO, null, true);
+    var pEnd = boundaryPrice(history, endISO, todayISO);
 
     // Distributions: dividend transactions of the symbol inside the year.
     var distributions = 0;
@@ -178,22 +252,15 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var sEdits = React.useState({}); var edits = sEdits[0], setEdits = sEdits[1];
     var sSaved = React.useState(0); var savedTick = sSaved[0], setSavedTick = sSaved[1];
 
-    var basiszins = GT.basiszinsFor(year, overrides);
+    var bz = GT.basiszinsInfo(year, overrides), basiszins = bz.rate;
+    var today = props.today || window.MaerminUtils.todayISO();
 
     // Fund rows: stock positions that look like funds (X-Ray heuristic) plus
     // anything the user already classified.
     var LT = (typeof window !== 'undefined') && window.MaerminLookThrough;
-    var seen = {};
-    var rows = [];
-    ((props.portfolio || {}).stocks || []).forEach(function (p) {
-      var s = String(p.symbol || p.name || '').toUpperCase();
-      if (!s || seen[s]) return;
-      seen[s] = true;
-      var isCandidate = (LT && LT.isFundCandidate) ? LT.isFundCandidate(s, p.name) : false;
-      if (isCandidate || fundTypes[s]) rows.push({ symbol: s, name: p.name || s });
-    });
-
     var records = GT.loadVapRecords();
+    var rows = worksheetFunds(transactions, { year: year, portfolio: (props.portfolio || {}).stocks, fundTypes: fundTypes, records: records,
+      isFund: function (s, name) { return LT && LT.isFundCandidate ? LT.isFundCandidate(s, name) : false; } });
 
     // UX-031: funds the look-through knows as equity funds but the user has
     // not classified yet - without a type they get no Teilfreistellung.
@@ -238,12 +305,15 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }
 
     var tableRows = rows.map(function (r) {
-      var pre = prefillRow(transactions, props.priceHistory, r.symbol, year, exchangeRate);
+      var pre = prefillRow(transactions, props.priceHistory, r.symbol, year, exchangeRate, today);
+      // The running year ends at today's price until 31 December is known.
+      var live = String(year) === today.slice(0, 4) && window.MaerminMetrics ? window.MaerminMetrics.priceEUR(props.prices, r.symbol) : null;
+      if (pre.valueEnd == null && live != null && pre.shares > 0) pre.valueEnd = live * pre.shares;
       var valueStart = edited(r.symbol, 'valueStart', pre.valueStart);
       var valueEnd = edited(r.symbol, 'valueEnd', pre.valueEnd);
       var distributions = edited(r.symbol, 'distributions', pre.distributions);
       var type = fundTypes[r.symbol] || 'none';
-      var vap = (valueStart != null && valueEnd != null)
+      var vap = (valueStart != null && valueEnd != null && basiszins != null)
         ? GT.computeVorabpauschale({ valueStart: valueStart, valueEnd: valueEnd, distributions: distributions, basiszins: basiszins, monthsFactor: pre.monthsFactor })
         : null;
       var taxable = vap ? GT.applyTeilfreistellung(vap.vorabpauschale, type).taxable : null;
@@ -315,7 +385,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           e('input', {
             type: 'text', inputMode: 'decimal', key: 'bz-' + year + '-' + (overrides[year] != null ? overrides[year] : 'd'),
             'aria-label': __('gtBasiszinsAria', 'Basiszins {y} in percent', { y: year }),
-            defaultValue: window.MaerminI18n.num((overrides[year] != null ? overrides[year] : basiszins) * 100, { min: 2, max: 3 }),
+            defaultValue: basiszins == null ? '' : window.MaerminI18n.num(basiszins * 100, { min: 2, max: 3 }),
             onBlur: function (ev) {
               var raw = String(ev.target.value).trim();
               var pct = raw === '' ? NaN : window.MaerminUtils.parseDecimal(raw);
@@ -335,6 +405,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
             e('option', { value: '0.08' }, I18N.pct(8, 0)),
             e('option', { value: '0.09' }, I18N.pct(9, 0))))) },
 
+      bz.source === 'unknown' ? e('p', { 'data-testid': 'gt-no-rate', role: 'status', className: ['ui-callout', 'ui-callout--warn'].join(' ') },
+        __('gtNoRate', 'MAERMIN has no Basiszins for {y}. The BMF publishes it in January of the year; enter it above once it is known.', { y: year })) : null,
       (suggestions.length && !sugHidden) ? e('div', { 'data-testid': 'fund-type-suggestion', role: 'status', className: ['ui-callout', 'ui-dq-fix'].join(' ') },
         e('span', { className: 'ui-dq-fix__text' },
           __('gtFundSuggest', '{list}: no fund type set, so no Teilfreistellung is applied. {n:It is a known equity fund|They are known equity funds} (Aktienfonds, 30 %).', { list: suggestions.map(function (s) { return s.symbol; }).join(', '), n: suggestions.length })),
@@ -353,7 +425,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
             __('gtNoFunds', 'No fund positions detected. Classify a position by adding it to your portfolio; ETFs and funds are picked up automatically.')),
 
       e('p', { className: 'ui-note' },
-        __('gtPrefillHint', 'Values prefill from your local price history at the year boundaries (shares held at year end x per-share price) and are editable. Save a Vorabpauschale so a later sale credits it against the gain.')),
+        __('gtPrefillHint', 'Values prefill from the daily closes and your local price history at the year boundaries (shares held at year end x per-share price) and are editable. Save a Vorabpauschale so a later sale credits it against the gain.')),
 
       (commodityRows.length && TSm && TSm.saveTaxClass) ? e('div', null,
         e('h4', { className: 'ui-sublabel' }, __('gtCommodities', 'Commodities: tax treatment')),
@@ -475,6 +547,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     qtyAt: qtyAt,
     openLotsAt: openLotsAt,
     prefillRow: prefillRow,
+    withCloses: withCloses,
+    taxYears: taxYears,
+    worksheetFunds: worksheetFunds,
     Panel: Panel,
     SettingsPanel: SettingsPanel
   };

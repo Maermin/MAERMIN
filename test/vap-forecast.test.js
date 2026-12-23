@@ -45,7 +45,7 @@ const hist = (pairs) => pairs.map(([d, p]) => ({ timestamp: d + 'T12:00:00Z', pr
   ok('Vorabpauschale = 10,000 x 3.20 % x 0.7 = 224', approx(r.vorabpauschale, 224), r.vorabpauschale);
   ok('equity fund: 30 % Teilfreistellung, 156.80 taxable', approx(r.tfRate, 0.3) && approx(r.taxable, 156.8), r);
   ok('tax per fund without the allowance', approx(r.tax, 156.8 * RATE), r.tax);
-  ok('deemed received on 2 January 2027 (a Saturday counts as a working day)', f.deemedOn === '2027-01-02', f.deemedOn);
+  ok('deemed received on 4 January 2027 (BMF 13.1.2026; 2 January is a Saturday)', f.deemedOn === '2027-01-04', f.deemedOn);
   ok('2027 allowance 1,000 covers it: no cash needed', approx(f.totals.allowance, 1000) && approx(f.totals.cashNeeded, 0) && approx(f.totals.taxWithoutAllowance, 156.8 * RATE), f.totals);
 
   f = VF.forecast(txs, Object.assign({}, base, { freistellungsauftrag: 100 }));

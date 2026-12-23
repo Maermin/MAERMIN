@@ -79,7 +79,18 @@ var GermanTax = (function () {
     return BASISZINS[years[years.length - 1]];
   }
 
-  // Statutory month factor: the Basisertrag is reduced by 1/12 for each full
+  // The Basiszins with where it comes from, for every figure shown to the user:
+  // { rate, source: 'user' | 'bmf' | 'none' (before 2018, no Vorabpauschale) |
+  // 'unknown' (not published, or not in this version) }. Unknown has rate null:
+  // the app says so instead of using another year's rate.
+  function basiszinsInfo(year, overrides) {
+    if (overrides && overrides[year] != null && isFinite(parseFloat(overrides[year]))) return { rate: parseFloat(overrides[year]), source: 'user' };
+    if (BASISZINS[year] != null) return { rate: BASISZINS[year], source: 'bmf' };
+    if (Number(year) < 2018) return { rate: 0, source: 'none' };
+    return { rate: null, source: 'unknown' };
+  }
+
+  // Statutory month factor: the Vorabpauschale is reduced by 1/12 for each full
   // month preceding the month of acquisition (purchase in March → 10/12).
   function monthsFactorForPurchase(purchaseDate, year) {
     if (!purchaseDate) return 1;
@@ -101,10 +112,12 @@ var GermanTax = (function () {
 
   // Vorabpauschale for ONE accumulating fund position and ONE year
   // (sec. 18 (1) InvStG):
-  //   Basisertrag   = value at year start x Basiszins x 0.7 x month factor,
+  //   Basisertrag   = value at year start x Basiszins x 0.7,
   //   capped by the "Mehrbetrag": the value increase over the year PLUS the
   //   distributions paid during the year,
-  //   then reduced by those distributions, floored at 0.
+  //   then reduced by those distributions, floored at 0, and in the year of
+  //   purchase by a twelfth per full month before it (sec. 18 (2): the twelfths
+  //   reduce the Vorabpauschale, not the Basisertrag before the cap).
   // (The cap used to ignore the distributions, which understated the
   // Vorabpauschale of distributing funds in years with a small price gain.)
   // A non-positive Basiszins (2022) yields zero across the board.
@@ -119,11 +132,11 @@ var GermanTax = (function () {
     if (basiszins <= 0 || valueStart <= 0 || monthsFactor === 0) {
       return { basisertrag: 0, wertzuwachs: Math.max(0, valueEnd - valueStart), vorabpauschale: 0 };
     }
-    var basisertrag = valueStart * basiszins * 0.7 * monthsFactor;
+    var basisertrag = valueStart * basiszins * 0.7;
     var wertzuwachs = Math.max(0, valueEnd - valueStart);
     var mehrbetrag = Math.max(0, valueEnd - valueStart + distributions);
-    var vorabpauschale = Math.max(0, Math.min(basisertrag, mehrbetrag) - distributions);
-    return { basisertrag: basisertrag, wertzuwachs: wertzuwachs, vorabpauschale: vorabpauschale };
+    var vorabpauschale = Math.max(0, Math.min(basisertrag, mehrbetrag) - distributions) * monthsFactor;
+    return { basisertrag: basisertrag * monthsFactor, wertzuwachs: wertzuwachs, vorabpauschale: vorabpauschale };
   }
 
 
@@ -397,6 +410,7 @@ var GermanTax = (function () {
     teilfreistellungRate: teilfreistellungRate,
     applyTeilfreistellung: applyTeilfreistellung,
     basiszinsFor: basiszinsFor,
+    basiszinsInfo: basiszinsInfo,
     sparerpauschbetragFor: sparerpauschbetragFor,
     monthsFactorForPurchase: monthsFactorForPurchase,
     computeVorabpauschale: computeVorabpauschale,
