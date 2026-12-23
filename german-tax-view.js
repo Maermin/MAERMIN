@@ -90,7 +90,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   // Prefill one Vorabpauschale row for symbol/year from what the app already
   // knows. Per-share year-boundary prices x shares held at year end is the
   // standard simplification (the month factor covers intra-year purchases);
-  // everything stays editable in the UI. exchangeRate converts USD histories.
+  // everything stays editable in the UI. The price history is EUR;
+  // exchangeRate converts USD distributions.
   function prefillRow(transactions, priceHistory, symbol, year, exchangeRate) {
     var GT = moduleGermanTax();
     var sym = String(symbol || '').toUpperCase();

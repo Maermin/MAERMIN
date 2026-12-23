@@ -89,10 +89,10 @@ const hist = (pairs) => pairs.map(([d, p]) => ({ timestamp: d + 'T12:00:00Z', pr
   f = VF.forecast(txs, Object.assign({}, base, { fundTypes: {} }));
   ok('unclassified fund: fully taxable and flagged', approx(f.rows[0].tfRate, 0) && approx(f.rows[0].taxable, 224) && f.rows[0].unclassified === true, f.rows[0]);
 
-  // USD fund: values converted with the exchange rate.
+  // USD fund: prices and history are EUR already, nothing is converted.
   const usd = [{ type: 'buy', category: 'stocks', symbol: 'USF', quantity: 100, price: 80, currency: 'USD', date: '2024-03-01' }];
-  f = VF.forecast(usd, Object.assign({}, base, { priceHistory: { USF: hist([['2025-12-31', 100]]) }, prices: { USF: 104 }, fundTypes: { USF: 'aktienfonds' }, exchangeRate: 0.9, isFund: () => true }));
-  ok('USD fund: values in EUR (x 0.9)', approx(f.rows[0].valueStart, 9000) && approx(f.rows[0].vorabpauschale, 9000 * 0.032 * 0.7), f.rows[0]);
+  f = VF.forecast(usd, Object.assign({}, base, { priceHistory: { USF: hist([['2025-12-31', 90]]) }, prices: { USF: 93.6 }, fundTypes: { USF: 'aktienfonds' }, exchangeRate: 0.9, isFund: () => true }));
+  ok('USD fund: 100 x 90 EUR = 9,000 on 1 January', approx(f.rows[0].valueStart, 9000) && approx(f.rows[0].vorabpauschale, 9000 * 0.032 * 0.7), f.rows[0]);
 
   // In January the forecast is for the previous year (the debit happening now).
   f = VF.forecast(txs, Object.assign({}, base, { asOf: '2027-01-01', priceHistory: { WORLD: hist([['2025-12-31', 100], ['2026-12-31', 110]]) }, prices: { WORLD: 112 } }));

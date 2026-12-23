@@ -297,7 +297,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       var p = prices[sym];
       if (p == null) p = prices[String(sym).toLowerCase()];
       if (p == null) return null;
-      // price maps are stored in their native currency; crypto on this app is EUR
+      // the price map is EUR for every asset (metrics.js priceEUR)
       return num(p);
     }
     // P5-4.6: crypto FIFO per wallet when the German tax setting is on.

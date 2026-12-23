@@ -53,7 +53,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return d.toISOString().slice(0, 10);
   }
 
-  // Fund symbols bought at some point, with the currency of the latest trade.
+  // Fund symbols bought at some point, with the name of the latest trade.
   function fundSymbols(transactions, opts) {
     var fundTypes = opts.fundTypes || {};
     var isFund = typeof opts.isFund === 'function' ? opts.isFund : function () { return false; };
@@ -63,17 +63,12 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       var sym = String(tx.symbol || '').toUpperCase();
       if (!sym) return;
       if (!out[sym] && !(fundTypes[sym] || isFund(sym, tx.symbolName || tx.name || ''))) return;
-      if (!out[sym] || ymd(tx.date) >= out[sym].date) out[sym] = { symbol: sym, name: tx.symbolName || tx.name || (out[sym] && out[sym].name) || sym, currency: tx.currency || 'EUR', date: ymd(tx.date) };
+      if (!out[sym] || ymd(tx.date) >= out[sym].date) out[sym] = { symbol: sym, name: tx.symbolName || tx.name || (out[sym] && out[sym].name) || sym, date: ymd(tx.date) };
     });
     return Object.keys(out).sort().map(function (k) { return out[k]; });
   }
 
-  function priceOf(prices, sym) {
-    var p = prices || {};
-    var v = p[sym] != null ? p[sym] : p[sym.toLowerCase()];
-    v = parseFloat(v);
-    return isFinite(v) && v > 0 ? v : null;
-  }
+  function metrics() { return (typeof window !== 'undefined' && window.MaerminMetrics) || require('./metrics.js'); }
 
   // PURE. opts: { asOf, year?, priceHistory, prices, fundTypes, vapRecords,
   // basiszinsOverrides, freistellungsauftrag, kirchensteuer, exchangeRate,
@@ -96,12 +91,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     fundSymbols(txs, opts).forEach(function (f) {
       var pre = TV.prefillRow(txs, opts.priceHistory || {}, f.symbol, year, fx);
       if (!(pre.shares > 1e-9)) return;
-      // Prices are in the fund's trade currency; USD is converted to EUR.
-      var conv = f.currency === 'USD' && fx > 0 ? fx : 1;
-      var valueStart = pre.valueStart != null ? pre.valueStart * conv : null;
-      var livePrice = priceOf(opts.prices, f.symbol);
-      var valueEnd = live && livePrice != null ? livePrice * pre.shares * conv
-        : (pre.valueEnd != null ? pre.valueEnd * conv : (livePrice != null ? livePrice * pre.shares * conv : null));
+      // Live prices and the price history are EUR (metrics.js priceEUR).
+      var valueStart = pre.valueStart != null ? pre.valueStart : null;
+      var livePrice = metrics().priceEUR(opts.prices, f.symbol);
+      var valueEnd = live && livePrice != null ? livePrice * pre.shares
+        : (pre.valueEnd != null ? pre.valueEnd : (livePrice != null ? livePrice * pre.shares : null));
       var type = fundTypes[f.symbol] || 'none';
       var saved = records[f.symbol] && (records[f.symbol][year] != null ? records[f.symbol][year] : records[f.symbol][String(year)]);
       var row = { symbol: f.symbol, name: f.name, fundType: type, unclassified: !fundTypes[f.symbol], shares: pre.shares,

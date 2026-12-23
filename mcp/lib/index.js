@@ -102,7 +102,7 @@ function lastPrice(history, sym) {
 }
 
 function holdings(vault, o) {
-  const L = app('ledger.js'), F = app('fx-history.js');
+  const L = app('ledger.js');
   const txs = (vault.data.transactions || []).filter((t) => !o.portfolio || String(t.portfolioId || 'default') === o.portfolio);
   const built = L.build(txs, { exchangeRate: o.usdEur });
   const hist = vault.data.priceHistory || {};
@@ -114,9 +114,7 @@ function holdings(vault, o) {
     const lp = lastPrice(hist, g.symbol);
     let priceEUR = null;
     if (lp) {
-      const lastTx = txs.filter((t) => String(t.symbol || '').toUpperCase() === g.symbol && t.type === 'buy').pop();
-      const cur = g.category === 'crypto' ? 'EUR' : String((lastTx && lastTx.currency) || 'EUR');
-      priceEUR = cur.toUpperCase() === 'EUR' ? lp.p : F.quoteToEUR(lp.p, cur, o.usdEur);
+      priceEUR = lp.p; // the app stores every price in EUR (metrics.js priceEUR)
       if (!priceDate || lp.d > priceDate) priceDate = lp.d;
     }
     const valueEUR = priceEUR != null ? g.openQty * priceEUR : null;
@@ -179,7 +177,7 @@ function createServer(vault, opts) {
   // The app's modules read their stores (fund types, tax settings, corporate
   // actions...) from localStorage: give them the decrypted data, in memory.
   globalThis.localStorage = memoryStorage(Object.assign({}, vault.strings));
-  const note = (usdEur ? 'USD and other non-EUR prices converted at ' + usdEur + ' EUR per USD (--usd-eur); ' : 'All amounts in EUR; ') + 'prices as of the latest one in the vault.';
+  const note = (usdEur ? 'Amounts booked in USD and other currencies converted at ' + usdEur + ' EUR per USD (--usd-eur); ' : 'All amounts in EUR; ') + 'prices as of the latest one in the vault.';
 
   const handlers = {
     overview() {

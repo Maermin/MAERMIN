@@ -34,7 +34,7 @@ const txs = [
   { type: 'buy', category: 'crypto', symbol: 'BTC', quantity: 0.1, price: 40000, currency: 'EUR', date: '2024-05-01', portfolioId: 'W' }
 ];
 const base = { year: 2025, exchangeRate: 0.9, chfPerEur: 0.94, today: '2026-02-01',
-  priceHistory: { 'NESN.SW': hist([['2025-12-30', 95]]), AAPL: hist([['2025-12-30', 250]]), btc: hist([['2025-12-31', 90000]]) },
+  priceHistory: { 'NESN.SW': hist([['2025-12-30', 100]]), AAPL: hist([['2025-12-30', 225]]), btc: hist([['2025-12-31', 90000]]) },
   countryOf: (s) => (s === 'AAPL' ? 'US' : s === 'NESN.SW' ? 'CH' : null) };
 
 (function main() {
@@ -44,10 +44,10 @@ const base = { year: 2025, exchangeRate: 0.9, chfPerEur: 0.94, today: '2026-02-0
 
   // ---- Wertschriftenverzeichnis ----------------------------------------------
   ok('year-end holdings: 8 NESN.SW, 5 AAPL, 0.1 BTC', approx(nesn.quantity, 8) && approx(aapl.quantity, 5) && approx(btc.quantity, 0.1), r.positions.map((p) => [p.symbol, p.quantity]));
-  ok('CHF security at its December close: 8 x 95 = 760 CHF', approx(nesn.valueCHF, 760), nesn);
-  ok('USD security: 5 x 250 USD x 0.9 (EUR) x 0.94 = 1,057.50 CHF', approx(aapl.valueCHF, 1057.5), aapl);
+  ok('CHF security at its December close (history is EUR): 8 x 100 x 0.94 = 752 CHF', approx(nesn.valueCHF, 752), nesn);
+  ok('USD security (history is EUR): 5 x 225 x 0.94 = 1,057.50 CHF', approx(aapl.valueCHF, 1057.5), aapl);
   ok('crypto at the 31 December price: 0.1 x 90,000 EUR x 0.94 = 8,460 CHF', approx(btc.valueCHF, 8460), btc);
-  ok('total value for the wealth tax', approx(r.totals.valueCHF, 760 + 1057.5 + 8460), r.totals);
+  ok('total value for the wealth tax', approx(r.totals.valueCHF, 752 + 1057.5 + 8460), r.totals);
 
   // ---- income A / B, VST -------------------------------------------------------
   ok('Swiss dividend with VST deducted: column A, gross 24 CHF', approx(nesn.incomeA, 24) && approx(nesn.incomeB, 0), nesn);
@@ -72,8 +72,8 @@ const base = { year: 2025, exchangeRate: 0.9, chfPerEur: 0.94, today: '2026-02-0
   ok('no December price: flagged, valued at cost (not guessed)', r.positions.find((p) => p.symbol === 'NESN.SW').missingPrice === true && approx(r.positions.find((p) => p.symbol === 'NESN.SW').valueCHF, 720), r.positions.find((p) => p.symbol === 'NESN.SW'));
   r = CH.compute(txs, Object.assign({}, base, { chfPerEur: null }));
   ok('no CHF rate for a non-CHF amount: flagged', r.missingRate === true);
-  r = CH.compute(txs, Object.assign({}, base, { year: 2026, today: '2026-10-14', priceHistory: { 'NESN.SW': hist([['2026-10-13', 99]]) } }));
-  ok('the current year: provisional (today\'s price)', r.provisional === true && approx(r.positions.find((p) => p.symbol === 'NESN.SW').valueCHF, 792));
+  r = CH.compute(txs, Object.assign({}, base, { year: 2026, today: '2026-10-14', priceHistory: { 'NESN.SW': hist([['2026-10-13', 100]]) } }));
+  ok('the current year: provisional (today\'s price)', r.provisional === true && approx(r.positions.find((p) => p.symbol === 'NESN.SW').valueCHF, 752));
 
   // ---- KS 36 ---------------------------------------------------------------------------------
   r = CH.compute(txs, Object.assign({}, base, { settings: { otherIncome: 100000, debtFinanced: false } }));

@@ -156,6 +156,19 @@
     catch (e) { return null; }
   }
 
+  // ---- Current price --------------------------------------------------------
+  // Current price of one unit in EUR, or null when there is none. The app's
+  // price map (and priceHistory) hold EUR for every asset: renderer.js converts
+  // each quote once, when it arrives. The currency a holding was bought in says
+  // nothing about them, so never convert a stored price again.
+  // scripts/fx-check.mjs keeps private copies of this out of other modules.
+  function priceEUR(prices, symbol) {
+    var p = prices || {}, s = String(symbol || '');
+    var v = p[s] != null ? p[s] : p[s.toLowerCase()] != null ? p[s.toLowerCase()] : p[s.toUpperCase()];
+    v = parseFloat(v);
+    return isFinite(v) && v > 0 ? v : null;
+  }
+
   // ---- Allocation / risk dimensions ---------------------------------------
   function priceOf(prices, pos) {
     var s = pos.symbol || pos.name || '';
@@ -553,6 +566,7 @@
     saveFireSettings: saveFireSettings,
     computeExpectedAnnualDividends: computeExpectedAnnualDividends,
     healthScore: healthScore,
+    priceEUR: priceEUR,
     REBAL_TARGETS_KEY: REBAL_TARGETS_KEY,
     normalizeTargets: normalizeTargets,
     hasTargets: hasTargets,

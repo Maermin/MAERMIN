@@ -61,8 +61,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function holdingKey(x) { return x.category + '|' + x.symbol + (x.portfolioId != null ? '|' + x.portfolioId : ''); }
 
   // Open positions (as of asOf, when given): [{ category, symbol, symbolName,
-  // quantity, currency, portfolioId? }] - currency of the latest trade, for the
-  // price field. With o.perWallet crypto is listed per portfolio; with
+  // quantity, portfolioId? }]. With o.perWallet crypto is listed per portfolio; with
   // o.depots (ids) shares and funds of those portfolios are listed on their own.
   function holdings(transactions, asOf, o) {
     var perWallet = !!(o && o.perWallet);
@@ -70,22 +69,23 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var txs = (transactions || []).filter(function (tx) {
       return tx && tx.category !== 'options' && (!asOf || ymd(tx.date) <= asOf);
     });
-    var cur = {};
-    txs.forEach(function (tx) {
-      if (tx.type !== 'buy' && tx.type !== 'sell') return;
-      cur[(tx.category || 'crypto') + '|' + String(tx.symbol || tx.name || '').toUpperCase()] = tx.currency || 'EUR';
-    });
     return ledger().build(txs, { exchangeRate: 1, perWallet: perWallet ? ['crypto'] : undefined, depots: depots }).list.filter(function (g) { return g.openQty > 1e-9; }).map(function (g) {
-      var h = { category: g.category, symbol: String(g.symbol || '').toUpperCase(), symbolName: g.symbolName || '', quantity: g.openQty,
-        currency: cur[g.category + '|' + String(g.symbol || '').toUpperCase()] || 'EUR' };
+      var h = { category: g.category, symbol: String(g.symbol || '').toUpperCase(), symbolName: g.symbolName || '', quantity: g.openQty };
       if (g.wallet != null) h.portfolioId = g.wallet;
       else if (g.depot != null) h.portfolioId = g.depot;
       return h;
     }).sort(function (a, b) { return a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : (String(a.portfolioId || '') < String(b.portfolioId || '') ? -1 : 1); });
   }
 
+  // Today's price for the price field, in EUR like every price in the app.
+  function priceOf(prices, x) {
+    var M = (typeof window !== 'undefined' && window.MaerminMetrics) || require('./metrics.js');
+    var v = M.priceEUR(prices, x.symbol);
+    return v == null ? '' : String(Math.round(v * 10000) / 10000);
+  }
+
   // plan: { category, symbol, quantity, price (per unit, in currency),
-  //         currency, date }
+  //         currency (EUR when left out), date }
   // opts: the MaerminTaxReport.build options (jurisdiction 'de'); year comes
   //       from plan.date.
   // -> { error } | { lots, proceeds, gain, kind, taxFree, taxable, taxDelta,
@@ -193,22 +193,17 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var s2 = useState(null); var res = s2[0], setRes = s2[1];
 
     var h = list.filter(function (x) { return holdingKey(x) === pick; })[0] || null;
-    function priceOf(x) {
-      var p = props.prices || {};
-      var v = p[x.symbol] != null ? p[x.symbol] : p[x.symbol.toLowerCase()];
-      return v != null && isFinite(parseFloat(v)) ? String(Math.round(parseFloat(v) * 10000) / 10000) : '';
-    }
     function choose(key) {
       setPick(key); setRes(null);
       var x = list.filter(function (y) { return holdingKey(y) === key; })[0];
-      if (x) setForm({ quantity: String(Math.round(x.quantity * 1e8) / 1e8), price: priceOf(x), date: form.date || today });
+      if (x) setForm({ quantity: String(Math.round(x.quantity * 1e8) / 1e8), price: priceOf(props.prices, x), date: form.date || today });
     }
     function parse(v) { var U = window.MaerminUtils; return U && U.parseDecimal ? U.parseDecimal(v) : parseFloat(v); }
     function run() {
       if (!h) return;
       var r = null;
       try {
-        r = simulate(txs, { category: h.category, symbol: h.symbol, quantity: parse(form.quantity), price: parse(form.price), currency: h.currency, date: form.date, portfolioId: h.portfolioId },
+        r = simulate(txs, { category: h.category, symbol: h.symbol, quantity: parse(form.quantity), price: parse(form.price), currency: 'EUR', date: form.date, portfolioId: h.portfolioId },
           { baseCurrency: 'EUR', exchangeRate: props.exchangeRate, fxAt: props.fxAt, separateDepots: depots });
       } catch (err) { r = { error: 'noTax' }; }
       setRes(r);
@@ -231,7 +226,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         e(UIC.Select, { id: 'ss-holding', 'data-testid': 'ss-holding', label: __('ssHolding', 'Holding'), value: pick, onChange: function (ev) { choose(ev.target.value); },
           options: [{ value: '', label: __('ssPick', 'Choose…') }].concat(list.map(function (x) { return { value: holdingKey(x), label: x.symbol + where(x) + ' (' + I18N.num(x.quantity, { min: 0, max: 8 }) + ')' }; })) }),
         e(UIC.Input, { id: 'ss-qty', 'data-testid': 'ss-qty', inputMode: 'decimal', label: __('ssQuantity', 'Quantity'), value: form.quantity, onChange: set('quantity') }),
-        e(UIC.Input, { id: 'ss-price', 'data-testid': 'ss-price', inputMode: 'decimal', label: __('ssPrice', 'Price per unit ({cur})', { cur: h ? h.currency : 'EUR' }), value: form.price, onChange: set('price') }),
+        e(UIC.Input, { id: 'ss-price', 'data-testid': 'ss-price', inputMode: 'decimal', label: __('ssPrice', 'Price per unit ({cur})', { cur: 'EUR' }), value: form.price, onChange: set('price') }),
         e(UIC.Input, { id: 'ss-date', 'data-testid': 'ss-date', type: 'date', label: __('ssDate', 'Sale date'), value: form.date, onChange: set('date') }),
         e('div', { className: 'ui-form-grid__action' },
           e(UIC.Button, { variant: 'primary', 'data-testid': 'ss-run', disabled: !h, onClick: run }, __('ssRun', 'Simulate')))),
@@ -270,7 +265,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           __('ssNote', 'Estimate for the year of the sale date; private sales at the flat-rate estimate. Not tax advice.'))) : null);
   }
 
-  var api = { SIM_ID: SIM_ID, freeDate: freeDate, holdings: holdings, simulate: simulate, Panel: Panel };
+  var api = { SIM_ID: SIM_ID, freeDate: freeDate, holdings: holdings, priceOf: priceOf, simulate: simulate, Panel: Panel };
   if (typeof window !== 'undefined') window.MaerminSellSim = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

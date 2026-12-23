@@ -47,7 +47,7 @@ const DATA = {
   maermin_portfolios: [{ id: 'default', name: 'Main' }, { id: 'w', name: 'Wallet' }],
   priceHistory: {
     'SAP.DE': [{ timestamp: '2026-10-13T16:00:00Z', price: 200 }],
-    AAPL: [{ timestamp: '2026-10-13T16:00:00Z', price: 250 }],
+    AAPL: [{ timestamp: '2026-10-13T16:00:00Z', price: 225 }],
     BTC: [{ timestamp: '2026-10-13T16:00:00Z', price: 90000 }]
   },
   apiKeys: { cs2Worker: 'https://mine.example.workers.dev', binanceSecret: 'top-secret' }
@@ -108,7 +108,7 @@ const DATA = {
   rows = (await call(srvA, 'positions')).structuredContent.positions;
   const aapl = rows.find((p) => p.symbol === 'AAPL'), btc = rows.find((p) => p.symbol === 'BTC');
   ok('with --amounts: SAP 6 x 200 = 1,200 EUR', rows.find((p) => p.symbol === 'SAP.DE').valueEUR === 1200 && rows.find((p) => p.symbol === 'SAP.DE').quantity === 6);
-  ok('USD price converted at --usd-eur: 5 x 250 x 0.9 = 1,125 EUR; crypto prices are EUR: 9,000', Math.abs(aapl.valueEUR - 1125) < 1e-6 && Math.abs(btc.valueEUR - 9000) < 1e-6, { aapl, btc });
+  ok('stored prices are EUR, also for a share bought in USD: 5 x 225 = 1,125 EUR; crypto 9,000', Math.abs(aapl.valueEUR - 1125) < 1e-6 && Math.abs(btc.valueEUR - 9000) < 1e-6, { aapl, btc });
   out = await call(srvA, 'overview');
   ok('overview: total value, price date, portfolios', Math.abs(out.structuredContent.totalValueEUR - 11325) < 1e-6 && out.structuredContent.priceDate === '2026-10-13' && out.structuredContent.portfolios.length === 2, out.structuredContent);
   out = await call(srvA, 'positions', { portfolio: 'w' });

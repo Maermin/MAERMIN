@@ -55,20 +55,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var F = fxh();
     return !!(F && F.hasHistory && F.hasHistory(c));
   }
-  // Current unit price in EUR: crypto prices are EUR in the app's price map,
-  // others are in the currency of their latest trade.
-  function priceEUR(prices, sym, category, currency, rate, date) {
-    var p = prices || {};
-    var v = parseFloat(p[sym] != null ? p[sym] : p[String(sym).toLowerCase()]);
-    if (!(isFinite(v) && v > 0)) return null;
-    if (category === 'crypto') return v;
-    var c = String(currency || 'EUR').toUpperCase();
-    if (c === 'EUR') return v;
-    if (c === 'USD') return rate > 0 ? v * rate : null;
-    var F = fxh();
-    if (F && F.txToEUR) { var r = F.txToEUR(v, c, date, rate, null); return r && r.status !== 'unknown' ? r.value : null; }
-    return null;
-  }
+  function metrics() { return (typeof window !== 'undefined' && window.MaerminMetrics) || require('./metrics.js'); }
 
   // ---- statement of assets ------------------------------------------------------
   function assetStatement(transactions, opts) {
@@ -82,13 +69,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var L = ledger(), missing = [];
     var out = order.map(function (id) {
       var own = txs.filter(function (tx) { return String(tx.portfolioId || 'default') === id; });
-      var cur = {};
-      own.forEach(function (tx) { if (tx.type === 'buy' || tx.type === 'sell') cur[(tx.category || 'crypto') + '|' + String(tx.symbol || '').toUpperCase()] = tx.currency || 'EUR'; });
       var holdings = [];
       L.build(own.filter(function (tx) { return !NON_HOLDINGS[tx.category]; }), { exchangeRate: rate, fxAt: opts.fxAt }).list.forEach(function (g) {
         if (!(g.openQty > 1e-9)) return;
         var sym = String(g.symbol || '').toUpperCase();
-        var price = priceEUR(opts.prices, sym, g.category, cur[g.category + '|' + sym], rate, asOf);
+        var price = metrics().priceEUR(opts.prices, sym);
         if (price == null && missing.indexOf(sym) === -1) missing.push(sym);
         holdings.push({ category: g.category, symbol: sym, name: g.symbolName || sym, quantity: g.openQty, price: price,
           value: price != null ? g.openQty * price : null, cost: g.openCostEUR });
