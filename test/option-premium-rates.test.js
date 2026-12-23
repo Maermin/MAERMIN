@@ -27,6 +27,14 @@ ok('another rate today does not change them', near(book([buy, sell], 1.10).netPr
 ok('a rate stored with the booking wins', near(book([Object.assign({}, buy, { fees: 0, fx: { EUR: { rate: 0.7, source: 'manual' } } })], 0.90).premiumPaidEUR, 350));
 ok('the strike is compared at today\'s rate', near(OE.positionMetrics(book([buy], 0.90), 200, { exchangeRate: 0.90, now: '2025-06-01T00:00:00Z' }).strikeEUR, 180));
 
+// The strike is in the currency of the booking, whatever that is.
+const FX = require('../fx-history.js');
+FX.setUsdRates({ EUR: 0.92, GBP: 0.80, CHF: 0.88 }); // 1 GBP = 1.15 EUR
+const at = (cur, price) => OE.positionMetrics(book([Object.assign({}, buy, { currency: cur, strike: 100 })], 0.92), price, { exchangeRate: 0.92, now: '2025-06-01T00:00:00Z' });
+ok('a strike of 100 GBP is 115 EUR', near(at('GBP', 120).strikeEUR, 115), String(at('GBP', 120).strikeEUR));
+ok('its intrinsic value follows: (120 - 115) x 100', near(at('GBP', 120).intrinsicValueEUR, 500) && at('GBP', 110).moneyness === 'OTM', String(at('GBP', 120).intrinsicValueEUR));
+ok('a strike in CHF, USD and EUR', near(at('CHF', 1).strikeEUR, 100 * 0.92 / 0.88) && near(at('USD', 1).strikeEUR, 92) && near(at('EUR', 1).strikeEUR, 100) && near(at(undefined, 1).strikeEUR, 100));
+
 const report = TR.build([buy, sell], { year: 2025, jurisdiction: 'de', exchangeRate: 0.90, fxAt, germanTax: TE.GermanTax, taxSettings: TS.sanitize({}), taxSettingsModule: TS,
   fundTypes: {}, vapRecords: {}, taxOverrides: {}, dividendEvents: [] });
 ok('the tax report shows the same gain: 342.50', near(report.summary.netRealized, 342.5), String(report.summary.netRealized));
