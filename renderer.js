@@ -4680,7 +4680,7 @@ function InvestmentTracker() {
       window.MaerminOptions && window.MaerminOptions.Panel &&
         React.createElement('div', { className: 'ui-ov-extra' },
           React.createElement(window.MaerminOptions.Panel, {
-            transactions: overviewTransactions, prices, exchangeRate,
+            transactions: overviewTransactions, prices, exchangeRate, fxAt,
             theme: currentTheme, t, formatPrice, getCurrencySymbol
           })
         )

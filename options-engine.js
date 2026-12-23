@@ -18,8 +18,8 @@
 // result). Valuation is INTRINSIC-ONLY (no time value, no Greeks) and the UI
 // says so — this is tracking, not pricing.
 //
-// EUR stays canonical: premiums convert at ingestion exactly like
-// buildPositions (USD x rate); the strike converts at the CURRENT rate when
+// EUR stays canonical: premiums and fees convert at the rate of their own day,
+// like every other booking; the strike converts at the CURRENT rate when
 // intrinsic value is computed, because intrinsic is current-market math.
 //
 // Same split as the other feature modules: everything below the React Panel is
@@ -45,6 +45,14 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (U && U.toEUR) return U.toEUR(amount, currency, rate);
     var a = parseFloat(amount) || 0;
     return (currency === 'USD' && rate > 0) ? a * rate : a;
+  }
+
+  // A premium or fee was paid on its day: the shared converter takes the rate
+  // stored with the booking, else opts.fxAt(date), else opts.exchangeRate.
+  function paidEUR(amount, tx, rate, fxAt) {
+    var F = (typeof window !== 'undefined' && window.MaerminFxHistory) || null;
+    if (!F && typeof require === 'function') { try { F = require('./fx-history.js'); } catch (e) { F = null; } }
+    return F && F.txAmountToEUR ? F.txAmountToEUR(amount, tx, rate, fxAt).value : toEUR(amount, tx.currency, rate);
   }
 
   // ---- contract identity -----------------------------------------------------
@@ -88,8 +96,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   }
 
   // ---- position building (PURE) ----------------------------------------------------
-  // Signed-contract model per contract key. opts.exchangeRate converts USD
-  // premiums to EUR at ingestion (same rule as MaerminMetrics.buildPositions).
+  // Signed-contract model per contract key. opts.fxAt / opts.exchangeRate
+  // convert premiums and fees to EUR (same rule as MaerminMetrics.buildPositions).
   function buildOptionPositions(transactions, opts) {
     opts = opts || {};
     var rate = parseFloat(opts.exchangeRate) || 0;
@@ -120,8 +128,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       var pos = map[key];
       var contracts = num(tx.quantity) || 0;
       if (contracts <= 0) return;
-      var premiumEUR = toEUR(num(tx.price) || 0, tx.currency, rate) * contracts * pos.contractSize;
-      pos.feesEUR += toEUR(num(tx.fees) || 0, tx.currency, rate);
+      var premiumEUR = paidEUR(num(tx.price) || 0, tx, rate, opts.fxAt) * contracts * pos.contractSize;
+      pos.feesEUR += paidEUR(num(tx.fees) || 0, tx, rate, opts.fxAt);
       if (tx.type === 'buy') {
         pos.netContracts += contracts;
         pos.premiumPaidEUR += premiumEUR;
@@ -231,7 +239,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var sym = (props.getCurrencySymbol && props.getCurrencySymbol()) || '€';
     var rate = props.exchangeRate || 0;
 
-    var positions = buildOptionPositions(transactions, { exchangeRate: rate });
+    var positions = buildOptionPositions(transactions, { exchangeRate: rate, fxAt: props.fxAt });
     var stats = computeStats(positions, props.prices || {}, { exchangeRate: rate });
 
     var signed = function (v) { return v == null ? '-' : ((v >= 0 ? '+' : '−') + fmt(Math.abs(v)) + ' ' + sym); };
