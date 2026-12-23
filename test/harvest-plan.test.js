@@ -97,9 +97,9 @@ const leg = (r, s) => r.legs.find((l) => l.symbol === s);
   r = run([T({ type: 'buy', symbol: 'FFF', quantity: 1, price: 100, date: '2024-01-10' })], { prices: { FFF: 120 }, fee: { fixed: 10, pct: 0 } });
   ok('fees eat the saving: flagged', r.feesExceed === true && r.netBenefit < 0, r);
 
-  // USD share: converted with the exchange rate.
-  r = run([T({ type: 'buy', symbol: 'USX', quantity: 10, price: 100, currency: 'USD', date: '2024-01-10' })], { prices: { USX: 150 } }, { exchangeRate: 0.9 });
-  ok('USD share: gain 10 x 50 x 0.9 = 450', approx(leg(r, 'USX').gain, 450, 0.01) && approx(r.allowanceUsed, 450, 0.01), r.legs);
+  // USD share: the cost is converted (100 USD x 0.9), today's price is EUR already.
+  r = run([T({ type: 'buy', symbol: 'USX', quantity: 10, price: 100, currency: 'USD', date: '2024-01-10' })], { prices: { USX: 135 } }, { exchangeRate: 0.9 });
+  ok('USD share: gain 10 x (135 - 90) = 450', approx(leg(r, 'USX').gain, 450, 0.01) && approx(r.allowanceUsed, 450, 0.01), r.legs);
 
   // Fund types from storage when none are passed (as the report does), and an
   // extension that overshoots is cut back by bisection, not dropped.

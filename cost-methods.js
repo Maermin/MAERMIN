@@ -30,20 +30,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return require('./ledger.js');
   }
 
-  // Current unit price in EUR. Crypto prices are EUR in the app's price map;
-  // other categories are in the currency of their latest trade.
-  function priceEUR(prices, sym, category, currency, rate) {
-    var p = prices || {};
-    var v = parseFloat(p[sym] != null ? p[sym] : p[sym.toLowerCase()]);
-    if (!(isFinite(v) && v > 0)) return null;
-    if (category === 'crypto') return v;
-    var cur = String(currency || 'EUR').toUpperCase();
-    if (cur === 'EUR') return v;
-    if (cur === 'USD') return rate > 0 ? v * rate : null;
-    var FXH = typeof window !== 'undefined' && window.MaerminFxHistory;
-    if (FXH && FXH.txToEUR) { var r = FXH.txToEUR(v, cur, (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO(), rate, null); return r && r.status !== 'unknown' ? r.value : null; }
-    return null;
-  }
+  function metrics() { return (typeof window !== 'undefined' && window.MaerminMetrics) || require('./metrics.js'); }
 
   // opts: { year, prices, exchangeRate, fxAt, perWallet, depots, jurisdiction }
   //   depots: ids of the portfolios with their own FIFO pool (ledger.js);
@@ -55,8 +42,6 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var year = parseInt(opts.year, 10) || new Date().getFullYear();
     var rate = num(opts.exchangeRate) || 1;
     var txs = (transactions || []).filter(function (tx) { return tx && CATEGORIES.indexOf(tx.category || 'crypto') !== -1; });
-    var cur = {};
-    txs.forEach(function (tx) { if (tx.type === 'buy' || tx.type === 'sell') cur[(tx.category || 'crypto') + '|' + String(tx.symbol || '').toUpperCase()] = tx.currency || 'EUR'; });
     var depots = Array.isArray(opts.depots) ? opts.depots.map(String) : [];
     var rows = {}, order = [];
     METHODS.forEach(function (m) {
@@ -76,7 +61,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     });
     out.forEach(function (r) {
       r.openQty = r.byMethod.fifo ? r.byMethod.fifo.openQty : 0;
-      r.price = priceEUR(opts.prices, r.symbol, r.category, cur[r.category + '|' + r.symbol], rate);
+      r.price = metrics().priceEUR(opts.prices, r.symbol);
       METHODS.forEach(function (m) {
         var b = r.byMethod[m] || (r.byMethod[m] = { openQty: 0, openCost: 0, realized: 0, unrealized: null });
         b.unrealized = r.price != null ? b.openQty * r.price - b.openCost : (b.openQty > 1e-9 ? null : 0);

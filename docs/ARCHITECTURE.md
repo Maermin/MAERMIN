@@ -128,7 +128,9 @@ to the live `USD→EUR` rate). A transaction may carry its own rate in
 of their vest or purchase day this way). Any ISO 4217 code is accepted for daily
 history and as display currency (`Intl.supportedValuesOf('currency')`, decimals
 and symbols from `Intl`). Live quotes in other currencies (GBp pence, CHF, …)
-convert through the USD cross rates (`MaerminFxHistory.quoteToEUR`). Display
+convert through the USD cross rates (`MaerminFxHistory.quoteToEUR`) once, when they
+arrive: `prices` and `priceHistory` are EUR for every asset, whatever currency it was
+bought in. Read a price with `MaerminMetrics.priceEUR` and never convert it again. Display
 conversion happens only at format time (`formatPrice`).
 
 ### Engines
@@ -446,7 +448,8 @@ they add no `SENSITIVE_KEYS` and need no migration.
   Node export, with minimal DOM/crypto stubs.
 - `npm run check` — `node --check` on every JS file (fast syntax gate), plus the i18n
   guard (every key in en and de, no new hardcoded UI text), the colour guard (no new
-  hex/rgb literals) and the unused-code guard (ESLint `no-unused-vars`: no unused locals
+  hex/rgb literals), the currency guard (no new private `toEUR` / `priceEUR` copies)
+  and the unused-code guard (ESLint `no-unused-vars`: no unused locals
   or functions; tests and docs are not checked).
 - `npm run test:e2e` — `test/e2e/app.e2e.mjs` runs the real app (dev `index.html`
   and `dist/`) in headless Chromium via `playwright-core`: mount after unlock,

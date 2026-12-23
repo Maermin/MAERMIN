@@ -126,7 +126,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       var k = keyOf(tx);
       return pos[k] || (pos[k] = { symbol: k, category: tx.category, currency: String(tx.currency || 'EUR'), qty: 0, cost: 0, lots: [], incomeA: 0, incomeB: 0 });
     }
-    function snapshot() { var s = {}; Object.keys(pos).forEach(function (k) { s[k] = { qty: pos[k].qty, cost: pos[k].cost, category: pos[k].category, currency: pos[k].currency }; }); return s; }
+    function snapshot() { var s = {}; Object.keys(pos).forEach(function (k) { s[k] = { qty: pos[k].qty, cost: pos[k].cost }; }); return s; }
     txs.forEach(function (tx) {
       var d = ymd(tx.date);
       if (!startSnap && d >= startDay) startSnap = snapshot();
@@ -155,12 +155,12 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     });
     if (!startSnap) startSnap = snapshot();
 
-    // Value of one holding at a date: the last price (crypto in EUR, others in
-    // the trade currency); without one, the cost - flagged, not guessed.
+    // Value of one holding at a date: the last price (the history is EUR for
+    // every asset); without one, the cost - flagged, not guessed.
     function value(sym, h, at) {
       var px = priceAt(ph[sym] || ph[sym.toLowerCase()], at);
       if (px == null) return { v: h.cost, missing: true };
-      return { v: toCHF(h.qty * px, h.category === 'crypto' ? 'EUR' : h.currency, at), missing: false };
+      return { v: toCHF(h.qty * px, 'EUR', at), missing: false };
     }
 
     // Income of the year, column A (Swiss, with VST) or B.

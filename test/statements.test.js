@@ -33,12 +33,12 @@ const C = (o) => Object.assign({ category: 'crypto', currency: 'EUR', portfolioI
     T({ id: 'o1', type: 'buy', category: 'options', symbol: 'AAPL C 200', quantity: 1, price: 5, date: '2024-03-01' })
   ];
   const pfs = [{ id: 'A', name: 'Depot A' }, { id: 'X', name: 'Exchange X' }];
-  let st = ST.assetStatement(txs, { asOf: '2026-10-14', prices: { 'SAP.DE': 230, AAPL: 200, BTC: 95000 }, exchangeRate: 0.9, portfolios: pfs });
+  let st = ST.assetStatement(txs, { asOf: '2026-10-14', prices: { 'SAP.DE': 230, AAPL: 180, BTC: 95000 }, exchangeRate: 0.9, portfolios: pfs });
   const a = st.portfolios.find((p) => p.id === 'A'), x = st.portfolios.find((p) => p.id === 'X');
   const sap = a.holdings.find((h) => h.symbol === 'SAP.DE'), aapl = a.holdings.find((h) => h.symbol === 'AAPL');
   ok('per portfolio, named; options left out', a.name === 'Depot A' && x.name === 'Exchange X' && a.holdings.length === 2, a.holdings.map((h) => h.symbol));
   ok('SAP.DE: 6 left, value 6 x 230 = 1,380, cost 6 x 150.50 = 903', approx(sap.quantity, 6) && approx(sap.value, 1380) && approx(sap.cost, 903), sap);
-  ok('AAPL in USD converted: 5 x 200 x 0.9 = 900', approx(aapl.value, 900) && approx(aapl.price, 180));
+  ok('AAPL, bought in USD: prices are EUR too, 5 x 180 = 900', approx(aapl.value, 900) && approx(aapl.price, 180));
   ok('crypto prices are EUR: 0.5 BTC = 47,500', approx(x.holdings[0].value, 47500));
   // Cash: 3,000 deposit - (1,505 + 450 buy) + (800 - 2) sale = 1,843 (EUR at 0.9 for AAPL).
   ok('clearing balance where cash is tracked (deposit, trades): 1,843', approx(a.cash, 3000 - 1505 - 450 + 798), a.cash);

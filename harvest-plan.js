@@ -47,16 +47,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return (typeof window !== 'undefined' && window.MaerminTaxReport) || require('./tax-report-builder.js');
   }
 
-  // Price of one unit in EUR: EUR as is, USD with the exchange rate, other
-  // currencies through MaerminFxHistory when it is loaded. Null when unknown.
-  function toEUR(price, currency, date, rate) {
-    var cur = String(currency || 'EUR').toUpperCase();
-    if (cur === 'EUR') return price;
-    if (cur === 'USD') return rate > 0 ? price * rate : null;
-    var FXH = typeof window !== 'undefined' && window.MaerminFxHistory;
-    if (FXH && FXH.txToEUR) { var r = FXH.txToEUR(price, cur, date, rate, null); return r && r.status !== 'unknown' ? r.value : null; }
-    return null;
-  }
+  function metrics() { return (typeof window !== 'undefined' && window.MaerminMetrics) || require('./metrics.js'); }
 
   // One candidate holding: its open FIFO lots and how the gain of selling q
   // units grows. fee: { fixed, pct } per order in EUR.
@@ -91,11 +82,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       var q = whole ? Math.floor(lo + 1e-9) : Math.floor(lo * 1e6) / 1e6;
       return walk(q).taxable <= limit + 1e-9 ? q : 0;
     }
-    return { symbol: info.symbol, name: info.name, category: g.category, currency: info.currency, price: info.price, priceEUR: info.priceEUR,
+    return { symbol: info.symbol, name: info.name, category: g.category, priceEUR: info.priceEUR,
       tf: info.tf, held: held, whole: whole, maxQ: best.q, maxTaxable: best.taxable, walk: walk, fee: fee, fit: fit };
   }
 
-  // plan: { date, prices: { SYMBOL: price in the trade currency }, fee: { fixed, pct } }
+  // plan: { date, prices: { SYMBOL: price in EUR }, fee: { fixed, pct } }
   // opts: the MaerminTaxReport.build options (jurisdiction 'de').
   // -> { status: 'ok'|'none'|'nothing'|'noTax', allowanceLeft, legs, allowanceUsed,
   //      taxDelta, carryUsed, fees, taxSaved, netBenefit, feesExceed, skipped }
@@ -116,11 +107,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (R < 0.01) return Object.assign({ status: 'none', allowanceLeft: 0 }, empty);
 
     // Candidates: open 'stocks' holdings with a price and a gain to realise.
-    var curOf = {}, nameOf = {};
+    var nameOf = {};
     txs.forEach(function (tx) {
       if (tx.category !== 'stocks' || (tx.type !== 'buy' && tx.type !== 'sell')) return;
       var s = String(tx.symbol || '').toUpperCase();
-      curOf[s] = tx.currency || 'EUR'; if (tx.symbolName || tx.name) nameOf[s] = tx.symbolName || tx.name;
+      if (tx.symbolName || tx.name) nameOf[s] = tx.symbolName || tx.name;
     });
     // The Teilfreistellung follows the fund type, read like the report does.
     var fundTypes = opts.fundTypes || (GT.loadFundTypes ? GT.loadFundTypes() : {});
@@ -138,12 +129,10 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     groups.forEach(function (g) {
       if (!(g.openQty > EPS)) return;
       var sym = String(g.symbol || '').toUpperCase();
-      var pr = p.prices || {};
-      var price = num(pr[sym] != null ? pr[sym] : pr[sym.toLowerCase()]);
-      var priceEUR = price > 0 ? toEUR(price, curOf[sym], date, rate) : null;
+      var priceEUR = metrics().priceEUR(p.prices, sym);
       if (!(priceEUR > 0)) { skipped.push(sym); return; }
       var tf = GT.teilfreistellungRate(fundTypes[sym] || 'none');
-      var c = candidate(g, { symbol: sym, name: nameOf[sym] || g.symbolName || sym, currency: curOf[sym] || 'EUR', price: price, priceEUR: priceEUR, tf: tf }, o);
+      var c = candidate(g, { symbol: sym, name: nameOf[sym] || g.symbolName || sym, priceEUR: priceEUR, tf: tf }, o);
       // The portfolio the sale is booked in: the depot itself, or one of the
       // common pool that holds the symbol (so the report sells from the pool).
       c.depot = g.depot != null ? g.depot : null;
@@ -169,8 +158,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }
     function evaluate(legs) {
       var sells = legs.map(function (l, i) {
-        var feeCur = l.c.fee(l.q) / (String(l.c.currency).toUpperCase() === 'USD' ? rate : 1);
-        var sell = { id: SIM_PREFIX + i + '__', type: 'sell', category: 'stocks', symbol: l.c.symbol, quantity: l.q, price: l.c.price, fees: feeCur, currency: l.c.currency, date: date };
+        var sell = { id: SIM_PREFIX + i + '__', type: 'sell', category: 'stocks', symbol: l.c.symbol, quantity: l.q, price: l.c.priceEUR, fees: l.c.fee(l.q), currency: 'EUR', date: date };
         if (l.c.portfolioId != null) sell.portfolioId = l.c.portfolioId;
         return sell;
       });
@@ -210,7 +198,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var unitTax = GT.abgeltungsteuer(1, k1).total;
     var out = best.legs.map(function (l) {
       var w = l.c.walk(l.q);
-      return { symbol: l.c.symbol, name: l.c.name, portfolioId: l.c.portfolioId, depot: l.c.depot, currency: l.c.currency, quantity: l.q, held: l.c.held, price: l.c.price, priceEUR: l.c.priceEUR,
+      return { symbol: l.c.symbol, name: l.c.name, portfolioId: l.c.portfolioId, depot: l.c.depot, quantity: l.q, held: l.c.held, priceEUR: l.c.priceEUR,
         proceeds: l.q * l.c.priceEUR, gain: w.gain, taxable: w.taxable, tfRate: l.c.tf, fees: 2 * l.c.fee(l.q), lots: w.lots };
     });
     var fees = out.reduce(function (s, l) { return s + l.fees; }, 0);

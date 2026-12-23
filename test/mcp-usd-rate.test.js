@@ -10,7 +10,7 @@ function ok(name, cond, info) { cond ? (passed++, console.log('  ✓ ' + name)) 
 const MCP = require('../mcp/lib/index.js');
 const T = (o) => Object.assign({ currency: 'EUR', portfolioId: 'default', category: 'stocks' }, o);
 const vaultOf = (txs) => ({ data: { transactions: txs, maermin_portfolios: [{ id: 'default', name: 'Main' }],
-  priceHistory: { SAP: [{ timestamp: '2026-10-13T16:00:00Z', price: 200 }], AAPL: [{ timestamp: '2026-10-13T16:00:00Z', price: 250 }] } }, strings: {} });
+  priceHistory: { SAP: [{ timestamp: '2026-10-13T16:00:00Z', price: 200 }], AAPL: [{ timestamp: '2026-10-13T16:00:00Z', price: 225 }] } }, strings: {} });
 const call = async (srv, name, args) => (await srv.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args || {} } })).result;
 
 (async function main() {
@@ -32,7 +32,7 @@ const call = async (srv, name, args) => (await srv.handle({ jsonrpc: '2.0', id: 
   console.log('with --usd-eur:');
   const given = await call(MCP.createServer(usd, { today: '2026-10-14', amounts: true, usdEur: 0.9 }), 'positions');
   const aapl = given.structuredContent && given.structuredContent.positions.find((p) => p.symbol === 'AAPL');
-  ok('the given rate is used', !given.isError && aapl && aapl.valueEUR === 225 && /0\.9 EUR per USD/.test(given.structuredContent.note), given);
+  ok('the given rate converts the USD cost (100 x 0.9), not the stored EUR price', !given.isError && aapl && aapl.avgCostEUR === 90 && aapl.valueEUR === 225 && /0\.9 EUR per USD/.test(given.structuredContent.note), given);
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
