@@ -112,7 +112,8 @@ var DividendDataService = {
       
       if (cached && cached.cachedAt) {
         var age = Date.now() - new Date(cached.cachedAt).getTime();
-        if (age < API_CONFIG.CACHE_DURATION) {
+        // Records in a minor unit (pence) predate dividendInMajor: fetch again.
+        if (age < API_CONFIG.CACHE_DURATION && this.majorUnit(cached.currency).div === 1) {
           return cached;
         }
       }
@@ -131,6 +132,28 @@ var DividendDataService = {
     }
   },
   
+  // 'GBp' -> { cur: 'GBP', div: 100 }; plain codes -> div 1.
+  majorUnit: function (currency) {
+    var FXH = typeof window !== 'undefined' && window.MaerminFxHistory;
+    return FXH && FXH.majorOf ? FXH.majorOf(currency) : { cur: String(currency || ''), div: 1 };
+  },
+
+  // Dividend figures of a Worker `fundamentals` answer in the major unit:
+  // { annual, last, currency }. Yahoo quotes a London share in pence (GBp) but
+  // gives its yearly dividend in pounds. The yield it sends with it tells which
+  // unit an answer uses; without one, pounds.
+  dividendInMajor: function (d) {
+    var annual = parseFloat(d.dividendRate) || 0, last = parseFloat(d.lastDividendValue) || 0;
+    var cur = d.currency || 'USD', m = this.majorUnit(cur);
+    if (m.div === 1) return { annual: annual, last: last, currency: cur };
+    var price = parseFloat(d.price) || 0, yld = parseFloat(d.dividendYield) || 0;
+    // annual / price equals the yield only when both are in the minor unit.
+    if (price > 0 && yld > 0 && annual / price > yld / 10) annual = annual / m.div;
+    // One payment cannot be many times the yearly sum: then it is in pence.
+    if (annual > 0 && last / annual > 10) last = last / m.div;
+    return { annual: annual, last: last, currency: m.cur };
+  },
+
   // Get payments per year
   getPaymentsPerYear: function(frequency) {
     var map = { 'monthly': 12, 'quarterly': 4, 'semi-annual': 2, 'semiannual': 2, 'annual': 1 };
@@ -277,20 +300,21 @@ var DividendDataService = {
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (d) {
         if (!d || d.error || !(d.dividendRate > 0)) return null;
-        var freq = self.inferFrequency(d.dividendRate, d.lastDividendValue, sym);
+        var div = self.dividendInMajor(d);
+        var freq = self.inferFrequency(div.annual, div.last, sym);
         var exMonth = null;
         if (d.exDividendDate) { var mo = new Date(d.exDividendDate).getUTCMonth(); if (!isNaN(mo)) exMonth = mo + 1; }
         var record = {
           symbol: sym,
-          annualDividend: d.dividendRate,
-          dividendPerShare: d.lastDividendValue > 0 ? d.lastDividendValue : d.dividendRate / self.getPaymentsPerYear(freq),
+          annualDividend: div.annual,
+          dividendPerShare: div.last > 0 ? div.last : div.annual / self.getPaymentsPerYear(freq),
           frequency: freq,
           exMonths: exMonth ? [exMonth] : undefined,
           exDate: d.exDividendDate || undefined,
           payDate: d.dividendDate || undefined,
           growthRate: 0,
           yearsOfGrowth: 0,
-          currency: d.currency || 'USD',
+          currency: div.currency,
           fromWorker: true
         };
         self.saveToCache(sym, record);
