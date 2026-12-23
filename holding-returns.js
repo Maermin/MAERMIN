@@ -50,9 +50,10 @@
     (txs || []).forEach(function (tx) {
       if (!tx || !ymd(tx.date) || !tx.symbol || tx.category === 'options' || tx.category === 'cashflow' || tx.category === 'cash') return;
       var g = num(tx.quantity) * num(tx.price), fee = gross ? 0 : Math.max(0, num(tx.fees)), amt;
-      if (tx.type === 'buy' && num(tx.quantity) > 0) amt = -(g + fee);
-      else if (tx.type === 'sell' && num(tx.quantity) > 0) amt = g - fee;
-      else if (tx.type === 'dividend' || tx.type === 'interest') amt = (g || num(tx.amount)) - (gross ? 0 : Math.max(0, num(tx.withholdingTax)));
+      var acc = (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).accruedInterest(tx);
+      if (tx.type === 'buy' && num(tx.quantity) > 0) amt = -(g + fee + acc);
+      else if (tx.type === 'sell' && num(tx.quantity) > 0) amt = g - fee + acc;
+      else if (tx.type === 'dividend' || tx.type === 'interest') amt = (g || num(tx.amount)) - (gross ? 0 : Math.max(0, num(tx.withholdingTax)) + fee);
       else return;
       if (!amt) return;
       var k = cat(tx) + '|' + sym(tx.symbol);

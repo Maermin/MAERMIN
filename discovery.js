@@ -104,8 +104,10 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
   // Attach EUR-canonical price/market-cap (rounding stays at format time).
   function toEURRow(row, usdToEur) {
-    var priceEUR = _toEUR(row.price, row.currency, usdToEur);
-    var mcEUR = row.marketCap !== null ? _toEUR(row.marketCap, row.currency, usdToEur) : null;
+    // Without a rate there is no EUR value: a dollar amount is never shown as euros.
+    var known = !row.currency || row.currency === 'EUR' || usdToEur > 0;
+    var priceEUR = known ? _toEUR(row.price, row.currency, usdToEur) : null;
+    var mcEUR = known && row.marketCap !== null ? _toEUR(row.marketCap, row.currency, usdToEur) : null;
     var out = {};
     for (var k in row) { if (Object.prototype.hasOwnProperty.call(row, k)) out[k] = row[k]; }
     out.priceEUR = priceEUR;
@@ -173,7 +175,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     // R4.4: the shared Segmented, Input, Table (sortable, phone rows) and tokens
     var UIC = window.MaerminComponents;
     var workerBase = String(props.workerUrl || '').trim().replace(/\/+$/, '');
-    var usdToEur = props.usdToEur || props.exchangeRate || 0.91;
+    var usdToEur = props.usdToEur || props.exchangeRate || null;
     var fmt = props.formatPrice || function (v) { return Number(v || 0).toFixed(2); };
     var sym = (props.getCurrencySymbol && props.getCurrencySymbol()) || '€';
 
@@ -221,7 +223,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
             if (/unknown|unsupported|action/i.test(parsed.error || '')) { setUnsupported(true); setRows([]); }
             else { setErr(parsed.error); setRows([]); }
           } else {
-            setRows(parsed.rows.map(function (row) { return toEURRow(row, usdToEur); }));
+            setRows(parsed.rows);
           }
           setLoading(false);
         })
@@ -236,8 +238,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }, [reqKey, workerBase]);
 
     // Derive the visible rows from the fetched set (pure transforms).
-    var view = rows;
-    if (tab === 'dividends') view = dividendScreen(rows, { minYield: minYield });
+    var view = rows.map(function (row) { return toEURRow(row, usdToEur); });
+    if (tab === 'dividends') view = dividendScreen(view, { minYield: minYield });
     view = applyFilters(view, { query: query });
     if (tab !== 'dividends') view = sortRows(view, sort.key, sort.dir);
 
@@ -281,14 +283,15 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           columns: [
             col('symbol', __('symbol', 'Symbol'), { phone: 'title', render: function (r) { return e('span', { className: 'ui-ds-sym' }, e('b', null, r.symbol), e('span', { title: r.name }, r.name)); } }),
             col('type', __('type', 'Type'), { priority: 2, phone: 'meta', render: function (r) { return e(UIC.Badge, null, r.type); } }),
-            col('priceEUR', __('price', 'Price'), { align: 'right', phone: 'value', render: function (r) { return fmt(r.priceEUR != null ? r.priceEUR : r.price) + ' ' + sym; } }),
+            col('priceEUR', __('price', 'Price'), { align: 'right', phone: 'value', render: function (r) { return r.priceEUR != null ? fmt(r.priceEUR) + ' ' + sym : window.MaerminI18n.money(r.price, r.currency); } }),
             col('changePercent', __('wlChange', 'Change'), { align: 'right', phone: 'sub', render: function (r) { return r.changePercent == null ? '—' : e(UIC.ToneChip, { value: r.changePercent, text: window.MaerminI18n.pct(r.changePercent, 2, true) }); } }),
             col('marketCapEUR', __('dsMktCap', 'Mkt Cap'), { align: 'right', priority: 2, render: function (r) { return compactMoney(r.marketCapEUR); } }),
             col('dividendYield', __('dsDivYield', 'Div Yield'), { align: 'right', priority: 2, phone: 'meta', render: function (r) { return r.dividendYield != null ? window.MaerminI18n.pct(r.dividendYield * 100, 2) : '—'; } })
           ]
         }),
         e('p', { className: 'ui-note' },
-          __('dsFooter', '{n} {n:result|results} · prices converted to {sym} at ingestion (1 USD = {rate} EUR) · read-only, sourced live via your Worker. Not investment advice.', { n: view.length, sym: sym, rate: window.MaerminI18n.num(usdToEur, 3) })));
+          usdToEur > 0 ? __('dsFooter', '{n} {n:result|results} · prices converted to {sym} at ingestion (1 USD = {rate} EUR) · read-only, sourced live via your Worker. Not investment advice.', { n: view.length, sym: sym, rate: window.MaerminI18n.num(usdToEur, 3) })
+            : __('dsFooterNoRate', '{n} {n:result|results} · no exchange rate loaded, so prices are in their own currency · read-only, sourced live via your Worker. Not investment advice.', { n: view.length })));
     }
 
     return e('div', { className: 'ui-view', 'data-testid': 'discovery-view' },

@@ -9,7 +9,10 @@
 //   compute(transactions, { securitiesValueEUR, exchangeRate, fxAt, today,
 //                           valuePath?, clearings?: { portfolioId: clearing },
 //                           gross? })
-//   → { basis ('net' | 'gross'), xirr, twr, twrAnnualized, twrSince, twrCash,
+//   → { basis ('net' | 'gross'), xirr,
+//       xirrShortDays   days the XIRR is scaled up from when it covers less
+//                       than a year (1 % in a day = 3,700 % p.a.), else null
+//       twr, twrAnnualized, twrSince, twrCash,
 //       realized        realised FIFO gain of the sales (options left out)
 //       dividendsGross  dividends before withholding
 //       dividendsNet    dividends after foreign withholding
@@ -47,7 +50,7 @@
     var R = W.MaerminReturns || req(function () { return require('./returns-engine.js'); });
     var F = W.MaerminFxHistory || req(function () { return require('./fx-history.js'); });
     var txs = Array.isArray(transactions) ? transactions : [];
-    var out = { basis: opts.gross ? 'gross' : 'net', xirr: null, twr: null, twrAnnualized: null, twrSince: null, twrCash: false, realized: null, dividendsGross: null, dividendsNet: null,
+    var out = { basis: opts.gross ? 'gross' : 'net', xirr: null, xirrShortDays: null, twr: null, twrAnnualized: null, twrSince: null, twrCash: false, realized: null, dividendsGross: null, dividendsNet: null,
       taxes: null, fees: null, invested: null, proceeds: null, netReturn: null, netReturnPct: null, cash: null };
     if (!txs.length || !L || !R) return out;
     var rate = num(opts.exchangeRate), fxAt = typeof opts.fxAt === 'function' ? opts.fxAt : null;
@@ -92,20 +95,27 @@
       if (value + cash) xirrFlows.push({ date: today, amount: value + cash });
       out.cash = cash;
     }
+    var addBack = 0; // gross: exactly what the flows took off, so option fees stay out
     if (opts.gross) {
       var back = {};
       txs.forEach(function (tx) {
         var d = tx && String(tx.date || '').slice(0, 10);
-        if (!d || d > today || tx.category === 'options') return;
+        if (!d || tx.category === 'options' || tx.category === 'cash' || tx.source === 'interest-accrual') return;
         var c = eur(Math.max(0, num(tx.fees)), tx);
         if (tx.type === 'dividend' || tx.type === 'interest') c += eur(Math.max(0, num(tx.withholdingTax)), tx);
         if (tx.type === 'tax' || tx.type === 'fee') c += eur(Math.abs(num(tx.amount)), tx);
         if (tx.type === 'tax_refund' || tx.type === 'fee_refund') c -= eur(Math.abs(num(tx.amount)), tx);
-        if (c) back[d] = (back[d] || 0) + c;
+        addBack += c;
+        if (c && d <= today) back[d] = (back[d] || 0) + c;
       });
       Object.keys(back).forEach(function (d) { if (Math.abs(back[d]) > 1e-9) xirrFlows.push({ date: d, amount: back[d] }); });
     }
     out.xirr = R.xirr(xirrFlows);
+    if (out.xirr !== null) {
+      var firstDay = xirrFlows.reduce(function (m, f) { var d = String(f.date).slice(0, 10); return !m || d < m ? d : m; }, '');
+      var span = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(firstDay + 'T00:00:00Z')) / 86400000);
+      if (span < 365) out.xirrShortDays = span;
+    }
     out.xirrFlows = xirrFlows; // P5-2.9: the real XIRR deflates the same flows
 
     // TWR from the caller's value path
@@ -134,7 +144,7 @@
     var cb = L.cashFlows(txs, { exchangeRate: rate, fxAt: fxAt }).byType;
     out.taxes = wht + (cb.tax || 0) - (cb.tax_refund || 0);
     if (opts.gross) {
-      out.netReturn += out.taxes + out.fees;
+      out.netReturn += addBack;
       out.netReturnPct = out.invested > 0 ? out.netReturn / out.invested : null;
     }
     return out;

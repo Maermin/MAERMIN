@@ -110,7 +110,7 @@ function PerformanceAttribution({ portfolio, prices, transactions, exchangeRate,
 // Full FIFO-based breakdown of realized gains + remaining unrealized
 // ─────────────────────────────────────────────────────────────────────────────
 function RealizedUnrealizedView({ transactions, portfolio, prices, theme, formatPrice, getCurrencySymbol, exchangeRate, fxAt }) {
-  const usdToEur = exchangeRate || 0.91;
+  const usdToEur = exchangeRate || null;
 
   const analysis = useMemo(() => {
     // FIFO per position from the ONE ledger (ledger.js) — identical to the

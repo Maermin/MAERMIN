@@ -179,7 +179,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (!covered[k] || d > end) return;
       var f = factor(k, d);
       (byDay[d] || (byDay[d] = [])).push({ k: k, buy: tx.type === 'buy', qty: num(tx.quantity) * f,
-        unit: toEUR(tx.price, tx) / f, fee: Math.max(0, toEUR(tx.fees, tx)), own: hasClr(tx) });
+        unit: toEUR(tx.price, tx) / f, fee: Math.max(0, toEUR(tx.fees, tx)), own: hasClr(tx),
+        acc: toEUR((typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).accruedInterest(tx), tx) });
     });
     var grid = {};
     Object.keys(covered).forEach(function (k) { series[k].closes.forEach(function (c) { if (c[0] <= end) grid[c[0]] = true; }); });
@@ -224,7 +225,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           if (!counts) return;
           market += tr.qty * (p - tr.unit);
           parts.fees += tr.fee; detail.tradeFees += tr.fee;
-          if (!tr.own || gift) moveIn(d, tr.qty * tr.unit + (tr.own ? 0 : tr.fee));
+          parts.income -= tr.acc; detail.interest -= tr.acc; // accrued interest paid is negative interest
+          if (!tr.own || gift) moveIn(d, tr.qty * tr.unit + (tr.own ? 0 : tr.fee + tr.acc));
           return;
         }
         var sold = Math.min(tr.qty, held);
@@ -234,7 +236,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         if (!counts) return;
         market += sold * (tr.unit - p);
         parts.fees += fee; detail.tradeFees += fee;
-        if (!tr.own || gift) moveOut(d, sold * tr.unit - (tr.own ? 0 : fee));
+        var acc = tr.acc * (sold / tr.qty);
+        parts.income += acc; detail.interest += acc;
+        if (!tr.own || gift) moveOut(d, sold * tr.unit - (tr.own ? 0 : fee - acc));
       });
     });
     if (v0 === null) v0 = valueNow();

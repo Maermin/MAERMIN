@@ -167,6 +167,16 @@
   // "latest/USD" map: units of each currency per 1 USD (EUR, GBP, CHF, ...).
   var RATES_KEY = 'maermin_fx_usd_rates';
   var _usdRates = null;
+  // The newest USD→EUR rate this device knows, for a session whose own request
+  // did not answer: { rate, date } from the daily history, else from the last
+  // rate table (date null). Nothing stored → null: the app never makes one up.
+  function lastKnownRate(history, rates) {
+    var hist = history || load();
+    var keys = Object.keys(hist).filter(function (k) { return pick(hist, k) != null; }).sort();
+    if (keys.length) return { rate: pick(hist, keys[keys.length - 1]), date: keys[keys.length - 1] };
+    var r = num((rates || usdRates()).EUR);
+    return r > 0 ? { rate: r, date: null } : null;
+  }
   function setUsdRates(rates) {
     if (!rates || typeof rates !== 'object') return;
     _usdRates = rates;
@@ -495,6 +505,7 @@
     // Store a fetched daily series, replacing what the cache holds in its range.
     applySeries: function (series) { var next = replaceRange(load(), series); save(next); return next; },
     rateAt: rateAt,
+    lastKnownRate: lastKnownRate,
     fxResolver: fxResolver,
     setUsdRates: setUsdRates,
     usdRates: usdRates,
