@@ -81,13 +81,6 @@ console.log('\nresample:');
   ok('factor 1 or less: a copy of the bars', CE.resample(day1, 1, { tz: 'UTC' }).length === day1.length);
 }
 
-console.log('\npercentSeries:');
-{
-  const ps = CE.percentSeries([B(1, 0, 0, 0, 10), B(2, 0, 0, 0, 20), B(3, 0, 0, 0, 15)], 2);
-  ok('percent change from the first bar on or after the start', JSON.stringify(ps) === JSON.stringify([{ t: 2, p: 0 }, { t: 3, p: -0.25 }]), ps);
-  ok('no bar after the start: empty', CE.percentSeries([B(1, 0, 0, 0, 10)], 5).length === 0);
-}
-
 console.log('\nindicators:');
 {
   // RSI (Wilder), n = 2 on 1,2,3,2,3: changes +1 +1 -1 +1

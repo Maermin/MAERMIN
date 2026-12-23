@@ -194,7 +194,6 @@
   // below and saved them the first time Rebalancing opened, so a stored copy of
   // exactly these numbers reads as "no targets" (the stored value is left alone:
   // the key syncs, and an older device could write it back at any time).
-  var DEFAULT_TARGETS = {};
   var LEGACY_DEFAULT_TARGETS = { crypto: 35, stocks: 45, skins: 10, commodities: 10 };
   function isLegacyDefault(t) {
     var keys = Object.keys(t);
@@ -555,7 +554,6 @@
     computeExpectedAnnualDividends: computeExpectedAnnualDividends,
     healthScore: healthScore,
     REBAL_TARGETS_KEY: REBAL_TARGETS_KEY,
-    DEFAULT_TARGETS: DEFAULT_TARGETS,
     normalizeTargets: normalizeTargets,
     hasTargets: hasTargets,
     targetsFromAllocation: targetsFromAllocation,

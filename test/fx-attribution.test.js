@@ -19,8 +19,6 @@ const M = require('../metrics.js');
   console.log('fx-attribution:');
 
   // ---- primitives -------------------------------------------------------------
-  ok('invertSeries flips USD-per-EUR to EUR-per-USD', approx(F.invertSeries([1.25, 1.0])[0], 0.8) && approx(F.invertSeries([1.25, 1.0])[1], 1.0));
-  ok('invertSeries drops junk and non-positive points', F.invertSeries([1.1, 0, 'x', -2, 1.0]).length === 2);
   ok('totalReturn = last/first - 1', approx(F.totalReturn([100, 90, 110]), 0.1));
   ok('totalReturn null on short/invalid series', F.totalReturn([100]) === null && F.totalReturn(null) === null && F.totalReturn([0, 10]) === null);
   const al = F.alignTails([1, 2, 3, 4], [10, 20]);

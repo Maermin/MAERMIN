@@ -21,7 +21,7 @@
 // (transaction currency first, then the per-class default), so this view can
 // never disagree with the Currency Exposure card.
 //
-// Pure layer (decompose, attribute, invertSeries, currencyOfPositions) is
+// Pure layer (decompose, attribute, currencyOfPositions) is
 // dual-exported and Node-tested (test/fx-attribution.test.js); the Panel folds
 // into the existing Returns and Attribution views — no new tab.
 // ============================================================================
@@ -33,14 +33,6 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function num(x) {
     var n = typeof x === 'number' ? x : parseFloat(x);
     return (typeof n === 'number' && isFinite(n)) ? n : null;
-  }
-
-  // EURUSD=X quotes USD per EUR; the decomposition needs EUR per USD.
-  function invertSeries(series) {
-    return (series || []).map(function (v) {
-      var n = num(v);
-      return (n != null && n > 0) ? 1 / n : null;
-    }).filter(function (v) { return v != null; });
   }
 
   // Tail-align two series to their common length (same convention as
@@ -334,7 +326,6 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   }
 
   var api = {
-    invertSeries: invertSeries,
     alignTails: alignTails,
     totalReturn: totalReturn,
     decompose: decompose,

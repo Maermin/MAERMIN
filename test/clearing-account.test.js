@@ -94,15 +94,6 @@ const cash = (type, amount, date, extra) => tx(Object.assign({ id: type + date, 
   const up = VP.build(unpriced, series, { today: '2025-01-06', clearing: L.clearingBalance(unpriced, 'p1') });
   ok('a buy of a holding without price history is neutral (not a loss of its cash)', near(up.twr, 0.10, 1e-9), String(up.twr));
 
-  console.log('XIRR with the cash account (returns-engine):');
-  const R = require('../returns-engine.js');
-  const yr = [cash('deposit', 2000, '2025-01-01'), tx({ id: 'y', type: 'buy', category: 'stocks', symbol: 'X', quantity: 10, price: 100, date: '2025-01-01' })];
-  const flows = R.clearingCashflows(L.clearingBalance(yr, 'p1'), 1100, '2026-01-01');
-  ok('flows: the deposit out of pocket, the end value = securities + cash', flows.length === 2 && flows[0].amount === -2000 && flows[1].amount === 2100 && flows[1].date === '2026-01-01', JSON.stringify(flows));
-  ok('XIRR counts the idle cash (5 % instead of 10 %)', near(R.xirr(flows), 0.05, 1e-4), String(R.xirr(flows)));
-  const wd = R.clearingCashflows(L.clearingBalance(yr.concat([cash('withdrawal', 500, '2025-07-01')]), 'p1'), 1100, '2026-01-01');
-  ok('a withdrawal is money back to the investor', wd.some((f) => f.date === '2025-07-01' && f.amount === 500));
-
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 })();

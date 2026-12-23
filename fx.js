@@ -9,7 +9,6 @@
 //   .mx-primary     accent-filled button → shine sweep + glow
 //   .mx-selected    accent-filled toggle (the selected option) → soft selected look
 //   .mx-reveal/.is-in  staggered entrance when scrolled into view
-//   .mx-count       big figures animate (count-up) on first appearance
 //
 // Global effects: cursor aura, pointer-tracked --mx-x/--mx-y per card, subtle
 // 3D tilt on large cards. Everything is skipped under prefers-reduced-motion

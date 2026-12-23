@@ -21,7 +21,6 @@
 //                                 at the first bar of each exchange day and never
 //                                 cross it; the last group is `partial` when it
 //                                 has fewer than `factor` bars
-//   percentSeries(bars, startT)   [{ t, p }], change from the first bar >= startT
 //
 // Indicators - arrays aligned with the input, null where not defined yet.
 //   On close arrays (missing closes are skipped, as Research always did):
@@ -166,16 +165,6 @@
     return groups.map(function (g, i) {
       return Object.assign(g.bar, { partial: i === groups.length - 1 && g.n < factor });
     });
-  }
-
-  function percentSeries(bars, startT) {
-    var out = [], base = null;
-    (bars || []).forEach(function (b) {
-      if (b.t < startT || !isNum(b.c)) return;
-      if (base == null) { if (!(b.c !== 0)) return; base = b.c; }
-      out.push({ t: b.t, p: b.c / base - 1 });
-    });
-    return out;
   }
 
   // ---- indicators on closes (sma, ema, macd, bollinger: moved from research.js) -----
@@ -472,7 +461,7 @@
   }
 
   var api = {
-    parseBars: parseBars, toEUR: toEUR, heikinAshi: heikinAshi, resample: resample, percentSeries: percentSeries,
+    parseBars: parseBars, toEUR: toEUR, heikinAshi: heikinAshi, resample: resample,
     sma: sma, ema: ema, macd: macd, bollinger: bollinger, rsi: rsi,
     stochastic: stochastic, atr: atr, vwap: vwap, obv: obv, ichimoku: ichimoku, donchian: donchian,
     rate: rate, ratingLabel: ratingLabel,

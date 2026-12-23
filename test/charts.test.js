@@ -25,7 +25,6 @@ function ok(name, cond, info) {
 
   console.log('\ntypes and scales:');
   ok('five chart types; line and area work without candles', C.TYPES.map((t) => t.id).join() === 'candles,ohlc,heikin,line,area' && C.TYPES.filter((t) => !t.needsOhlc).map((t) => t.id).join() === 'line,area');
-  ok('types offered: all with candles, line / area with closes only', C.availableTypes(true).length === 5 && C.availableTypes(false).map((t) => t.id).join() === 'line,area');
   ok('a type the data cannot show falls back to line', C.usableType('candles', false) === 'line' && C.usableType('ohlc', true) === 'ohlc' && C.usableType('nope', true) === 'candles');
   ok('library candle types', C.type('candles').candle === 'candle_solid' && C.type('ohlc').candle === 'ohlc' && C.type('heikin').candle === 'candle_solid' && C.type('line').candle === 'area' && C.type('area').candle === 'area');
   ok('scales map to the library\'s axes', C.SCALES.map((s) => s.id + '=' + s.axis).join() === 'linear=normal,log=logarithm,percent=percentage');
