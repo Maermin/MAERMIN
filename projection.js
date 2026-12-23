@@ -137,7 +137,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
     var hzState = React.useState(10); var years = hzState[0]; var setYears = hzState[1];
     var customState = React.useState(''); var custom = customState[0]; var setCustom = customState[1];
-    // the drawing is as wide as its box, so the 10 px labels stay 10 px on a phone (a fixed 720
+    // the drawing is as wide as its box, so the 12 px labels stay 12 px on every screen (a fixed 720
     // wide drawing scaled into 300 px made them about 4 px)
     var boxState = React.useState(0); var boxW = boxState[0]; var setBoxW = boxState[1];
     var svgRef = React.useRef(null);
@@ -171,8 +171,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
     // ---- SVG chart geometry -------------------------------------------------
     // Padded plot area leaves room for a Y value axis (left) and year axis (bot).
-    var W = boxW ? Math.max(260, Math.min(720, boxW)) : 720, narrow = W < 480;
-    var H = narrow ? 220 : 300, padL = 60, padR = 16, padT = 16, padB = 30;
+    var W = boxW ? Math.max(260, boxW) : 720, narrow = W < 480;
+    var H = narrow ? 220 : 300, padL = 72, padR = 16, padT = 16, padB = 30;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var pts = proj.scenarios.realistic.points;
     var maxYear = pts[pts.length - 1].year || years || 1;
@@ -198,10 +198,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var areaPath = pathFor('realistic') + ' L' + x(realPts[realPts.length - 1]).toFixed(1) + ' ' + (padT + plotH).toFixed(1) +
       ' L' + x(realPts[0]).toFixed(1) + ' ' + (padT + plotH).toFixed(1) + ' Z';
 
-    // Compact axis-value formatter (23.9k / 1.2M) to keep the Y axis narrow.
-    function compact(v) {
-      return window.MaerminI18n.compact(v);
-    }
+    // Short axis figures with their unit (23.9K €), hidden in privacy mode.
+    var compact = window.MaerminComponents.axisMoney(props.formatPrice, sym);
     var TICKS = 4;
     var yTicks = [];
     for (var ti = 0; ti <= TICKS; ti++) yTicks.push(minV + (maxV - minV) * ti / TICKS);
@@ -243,14 +241,14 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           var yy = y(v);
           return e('g', { key: 'y' + i },
             e('line', { x1: padL, y1: yy, x2: W - padR, y2: yy, className: 'ui-pj__grid' }),
-            e('text', { x: padL - 8, y: yy + 3, textAnchor: 'end', fontSize: 10, className: 'ui-pj__axis' }, compact(v))
+            e('text', { x: padL - 8, y: yy + 3, textAnchor: 'end', className: 'ui-pj__axis' }, compact(v))
           );
         }),
         // X year labels
         pts.map(function (p, i) {
           if (i % xStep !== 0 && i !== pts.length - 1) return null;
           if (i !== pts.length - 1 && pts.length - 1 - i < xStep / 2) return null; // too close to the last label
-          return e('text', { key: 'x' + i, x: x(p), y: H - 10, textAnchor: 'middle', fontSize: 10, className: 'ui-pj__axis' }, yearLabel(p.year));
+          return e('text', { key: 'x' + i, x: x(p), y: H - 10, textAnchor: i === pts.length - 1 ? 'end' : 'middle', className: 'ui-pj__axis' }, yearLabel(p.year));
         }),
         // soft fill under the realistic curve
         e('path', { d: areaPath, className: 'ui-pj__area' }),

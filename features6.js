@@ -283,7 +283,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
   const [error, setError]           = useState(null);
   const [chartData, setChartData]   = useState([]);
   const [hoveredIdx, setHoveredIdx] = useState(null);
-  const svgRef = useRef(null);
+  const [svgRef, W] = window.MaerminComponents.useChartWidth(800);
   const cacheRef     = useRef({});
   // Only the newest build may set state: switching portfolio or period while a
   // slower build still fetches must not let the older result land last
@@ -576,7 +576,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
   useEffect(() => { buildChart(); }, [buildChart]);
 
   // ── Chart math ────────────────────────────────────────────────────────────
-  const W = 800, H = 175;
+  const H = W > 900 ? 240 : 175;
   const PAD = { t: 16, r: 0, b: 28, l: 0 };
 
   const computed = useMemo(() => {
@@ -633,7 +633,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
       markers.push({ x: toX(bestI), y: toY(chartData[bestI].value), type, color: evColor[type], symbol: tx.symbol || '', date: tx.date });
     });
     return { vals, minV, maxV, range, toX, toY, pts, area, firstV, lastV, change, pct, isUp, yLabels, xLabels, markers };
-  }, [chartData, period, formatPrice, transactions]);
+  }, [chartData, period, formatPrice, transactions, W]);
 
   // VIS-001: the change over the selected range, net of the money put in or
   // taken out inside it (a deposit is not a gain). Max keeps the all-time figure.
@@ -731,11 +731,11 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
   // ── Value chart SVG ───────────────────────────────────────────────────────
   const renderValueChart = () => {
     if (!computed || error) return null;
-    const xCount = 5;
+    const xCount = Math.max(2, Math.min(5, Math.floor(W / 90))); // fewer dates on a phone
     const xStep  = Math.max(1, Math.floor((chartData.length-1) / (xCount-1)));
     const xLabels = Array.from({length: xCount}, (_,i) => {
       const idx = Math.min(i*xStep, chartData.length-1);
-      return { idx, x: computed.toX(idx), label: fmtX(chartData[idx]) };
+      return { idx, x: Math.max(12, Math.min(W - 12, computed.toX(idx))), label: fmtX(chartData[idx]) };
     }).filter((xl, i, a) => i === 0 || (xl.idx !== a[i - 1].idx && xl.label !== a[i - 1].label)); // no repeated labels
 
     // Smooth geometry: the line and its gradient fill share the same
@@ -758,7 +758,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
       // Y-axis labels & grid removed — clean full-bleed hero chart (mockup parity).
       // X labels
       ...xLabels.map((xl,i) =>
-        React.createElement('text', { key:`xl${i}`, x:xl.x, y:H-PAD.b+16, textAnchor: i === 0 ? 'start' : (i === xLabels.length - 1 ? 'end' : 'middle'), fill:GREY, fontSize:10 }, xl.label)
+        React.createElement('text', { key:`xl${i}`, x:xl.x, y:H-PAD.b+16, textAnchor: i === 0 ? 'start' : (i === xLabels.length - 1 ? 'end' : 'middle'), fill:GREY, fontSize:12 }, xl.label)
       ),
       React.createElement('path', { key:'area', d: areaP, fill:'url(#valGrad)' }),
       React.createElement('path', { key:'line', d: linePath, fill:'none', stroke: lineColor, strokeWidth:2.2, strokeLinejoin:'round', strokeLinecap:'round' }),
@@ -775,7 +775,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
         React.createElement('circle', { key:'hc', cx:computed.toX(hoveredIdx), cy:computed.toY(hovered.value), r:4.5, fill:lineColor, stroke:theme.card, strokeWidth:2 }),
         React.createElement('g', { key:'ht', transform:`translate(${Math.min(computed.toX(hoveredIdx)+10, W-150)},${Math.max(computed.toY(hovered.value)-44, PAD.t)})` },
           React.createElement('rect', { width:140, height:46, rx:8, fill:theme.card, stroke:PALETTE.gridStrong, strokeWidth:1, opacity:0.97 }),
-          React.createElement('text', { x:10, y:17, fill:GREY, fontSize:10 }, hovered.date),
+          React.createElement('text', { x:10, y:17, fill:GREY, fontSize:12 }, window.MaerminI18n.date(hovered.date)),
           React.createElement('text', { x:10, y:34, fill:lineColor, fontSize:13, fontWeight:700, className: 'num' },
             `${formatPrice(hovered.value)} ${getCurrencySymbol()}`)
         )
@@ -798,7 +798,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
       React.createElement('div', null,
         // Source tags row
         React.createElement('div', { className: 'ui-vc-tags' },
-          React.createElement('span', { className: 'ui-sublabel' }, __('chTotalValue', 'Total Portfolio Value')),
+          React.createElement('span', { className: 'ui-sublabel' }, __('chTotalValue', 'Total portfolio value')),
           ...dataSources.map((src, i) => React.createElement('span', { key: i, className: 'ui-badge' }, src))
         ),
         // Hover shows chart value; otherwise show ROI pill

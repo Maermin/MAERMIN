@@ -596,10 +596,12 @@
   // marker on each purchase date.
   function ForecastChart(props) {
     var h = W.React.createElement, I = W.MaerminI18n;
+    var box = W.MaerminComponents.useChartWidth(640), w = box[1];
     var sc = props.scenarios, p10 = sc.p10 || sc.flat, p50 = sc.p50 || sc.flat, p90 = sc.p90 || sc.flat;
     var rows = (p50 || {}).rows || [];
     if (!rows.length) return null;
-    var w = 640, hgt = 220, pad = { l: 8, r: 8, t: 12, b: 24 };
+    var every = Math.max(1, Math.ceil(rows.length / Math.max(2, Math.floor(w / 96)))); // dates that fit side by side
+    var hgt = 220, pad = { l: 8, r: 8, t: 12, b: 24 };
     var vals = [0];
     [p10, p50, p90].forEach(function (s) { s.rows.forEach(function (r) { vals.push(r.cumValue || 0, r.cumInvested || 0); }); });
     var max = Math.max.apply(null, vals) || 1;
@@ -609,14 +611,14 @@
     var band = p90.rows.map(function (r, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(r.cumValue || 0).toFixed(1); }).join(' ')
       + ' ' + p10.rows.slice().reverse().map(function (r, j) { var i = p10.rows.length - 1 - j; return 'L' + x(i).toFixed(1) + ' ' + y(r.cumValue || 0).toFixed(1); }).join(' ') + ' Z';
     return h('figure', { className: 'ui-chart', 'data-testid': 'eq-forecast-chart' },
-      h('svg', { viewBox: '0 0 ' + w + ' ' + hgt, width: '100%', role: 'img', 'aria-label': __('eqChartLabel', 'Cash put in vs value of all ESPP shares (estimate)') },
+      h('svg', { ref: box[0], viewBox: '0 0 ' + w + ' ' + hgt, width: '100%', role: 'img', 'aria-label': __('eqChartLabel', 'Cash put in vs value of all ESPP shares (estimate)') },
         h('path', { d: band, fill: 'var(--chart-1)', opacity: 0.18, stroke: 'none' }),
         h('path', { d: line(p50, 'cumValue'), fill: 'none', stroke: 'var(--chart-1)', strokeWidth: 2 }),
         h('path', { d: line(p50, 'cumInvested'), fill: 'none', stroke: 'var(--text-dim)', strokeWidth: 2, strokeDasharray: '5 4' }),
         rows.map(function (r, i) {
           return h('g', { key: r.date },
             h('circle', { cx: x(i), cy: y(r.cumValue || 0), r: 3.5, fill: 'var(--chart-1)' }),
-            h('text', { x: x(i), y: hgt - 6, textAnchor: i === 0 ? 'start' : i === rows.length - 1 ? 'end' : 'middle', fontSize: 11, fill: 'var(--text-dim)' }, I.date(r.date)));
+            i === rows.length - 1 || (i % every === 0 && rows.length - 1 - i >= every) ? h('text', { x: x(i), y: hgt - 6, textAnchor: i === 0 ? 'start' : i === rows.length - 1 ? 'end' : 'middle', fontSize: 12, fill: 'var(--text-dim)' }, I.date(r.date)) : null);
         })),
       h('figcaption', { className: 'ui-chart__legend' },
         h('span', null, '— ' + __('eqLegendValue', 'value of all ESPP shares (P50; band P10–P90)')), ' ',

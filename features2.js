@@ -1365,6 +1365,19 @@ function DividendCalendarView({ portfolio, prices, metaVersion, theme, t, addToa
     h(UIC.Input, { key: field, type, label, value: form[field], ...opts, onChange: e => setForm(p => ({ ...p, [field]: e.target.value })) });
   const shiftMonth = (n) => setViewMonth(p => { const d = new Date(p.year, p.month + n); return { year: d.getFullYear(), month: d.getMonth() }; });
   const evKind = (e) => e.past ? 'past' : (e.derived ? 'derived' : 'manual');
+  const compact = UIC.useNarrow('(max-width: 899px)');
+  // one payment, in the grid or in the list: title, spoken label, and delete for your own entries
+  const evProps = (e) => Object.assign({
+    'data-kind': evKind(e),
+    title: `${e.symbol}: ${amt(both(e))}${e.notes ? ' · ' + e.notes : ''}${e.derived ? ' · ' + __('dcProjected', 'projected') : ''}`,
+    'aria-label': e.derived ? __('dcProjectedAria', 'Projected dividend {sym} {amount}', { sym: e.symbol, amount: amt(both(e)) }) : __('dcDeleteAria', 'Delete dividend {sym} {amount}', { sym: e.symbol, amount: amt(window.MaerminI18n.money(e.amount, e.currency || 'EUR')) })
+  }, e.derived ? {} : window.MaerminUtils.clickable(() => {
+    // In-app confirmation (the native dialog only if MaerminUI is missing).
+    const ask = (window.MaerminUI && window.MaerminUI.confirm)
+      ? window.MaerminUI.confirm({ title: __('dcDeleteTitle', 'Delete this dividend?'), message: __('dcDeleteMsg', '{sym} {amount} on {date}', { sym: e.symbol, amount: amt(window.MaerminI18n.money(e.amount, e.currency || 'EUR')), date: window.MaerminI18n.date(e.date) }), confirmLabel: __('delete', 'Delete'), danger: true })
+      : Promise.resolve(window.confirm(__('dcDeleteTitle', 'Delete this dividend?')));
+    ask.then(yes => { if (yes) setEvents(prev => prev.filter(ev => ev.id !== e.id)); });
+  }));
   const upcoming = events.filter(e => new Date(e.date) >= today).sort((a, b) => new Date(a.date) - new Date(b.date));
 
   return h('div', { className: 'ui-dc' },
@@ -1397,24 +1410,20 @@ function DividendCalendarView({ portfolio, prices, metaVersion, theme, t, addToa
             const isToday = d && today.getDate() === d && today.getMonth() === month && today.getFullYear() === year;
             return h('div', { key: i, className: ['ui-dcal__day', d ? '' : 'is-blank', isToday ? 'is-today' : ''].join(' ').trim() },
               d && h('div', { className: 'ui-dcal__num' }, d),
-              evs.map(e =>
-                h('div', Object.assign({
-                  key: e.id, className: 'ui-dcal__ev', 'data-kind': evKind(e),
-                  title: `${e.symbol}: ${amt(both(e))}${e.notes ? ' · ' + e.notes : ''}${e.derived ? ' · ' + __('dcProjected', 'projected') : ''}`,
-                  'aria-label': e.derived ? __('dcProjectedAria', 'Projected dividend {sym} {amount}', { sym: e.symbol, amount: amt(both(e)) }) : __('dcDeleteAria', 'Delete dividend {sym} {amount}', { sym: e.symbol, amount: window.MaerminI18n.money(e.amount, e.currency || 'EUR') })
-                }, e.derived ? {} : window.MaerminUtils.clickable(() => {
-                  // In-app confirmation (the native dialog only if MaerminUI is missing).
-                  const ask = (window.MaerminUI && window.MaerminUI.confirm)
-                    ? window.MaerminUI.confirm({ title: __('dcDeleteTitle', 'Delete this dividend?'), message: __('dcDeleteMsg', '{sym} {amount} on {date}', { sym: e.symbol, amount: window.MaerminI18n.money(e.amount, e.currency || 'EUR'), date: window.MaerminI18n.date(e.date) }), confirmLabel: __('delete', 'Delete'), danger: true })
-                    : Promise.resolve(window.confirm(__('dcDeleteTitle', 'Delete this dividend?')));
-                  ask.then(yes => { if (yes) setEvents(prev => prev.filter(ev => ev.id !== e.id)); });
-                })),
-                `${e.symbol} ${amt('+' + inEUR(e))}`)
-              )
+              compact ? h('div', { className: 'ui-dcal__dots', 'aria-hidden': 'true' }, evs.slice(0, 4).map(e => h('span', { key: e.id, className: 'ui-dcal__dot', 'data-kind': evKind(e) })))
+                : evs.map(e => h('div', Object.assign({ key: e.id, className: 'ui-dcal__ev' }, evProps(e)), `${e.symbol} ${amt('+' + inEUR(e))}`))
             );
           })
         )
       ),
+      // narrow screens: the days show dots, the month's payments follow as a list
+      compact && monthEvents.length > 0 && h('ul', { className: 'ui-rows', 'data-testid': 'dc-month-list' },
+        monthEvents.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map(e =>
+          h('li', { key: e.id, className: 'ui-rows__row' },
+            h('div', Object.assign({ className: ['ui-rows__main', 'ui-dcal__item'].join(' ') }, evProps(e)),
+              h('b', null, h('span', { className: 'ui-dcal__dot', 'data-kind': evKind(e), 'aria-hidden': 'true' }), ' ', e.symbol),
+              h('span', null, window.MaerminI18n.date(e.date))),
+            h('div', { className: 'ui-rows__side' }, h('b', { className: ['num', 'tone-income'].join(' ') }, amt('+' + inEUR(e))))))),
       h('ul', { className: 'ui-dcal__legend' },
         h('li', null, h('span', { className: 'ui-dcal__key', 'data-kind': 'derived', 'aria-hidden': 'true' }), __('dcProjected', 'projected')),
         h('li', null, h('span', { className: 'ui-dcal__key', 'data-kind': 'manual', 'aria-hidden': 'true' }), __('dcManual', 'entered by you (select to delete)')),

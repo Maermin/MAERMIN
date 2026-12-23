@@ -87,6 +87,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function Chart(props) {
     var React = W.React, e = React.createElement;
     var pts = props.points || [], on = props.on || {};
+    var box = W.MaerminComponents.useChartWidth(760);
     if (pts.length < 2) return e('p', { className: 'ui-muted' }, __('rsNoChart', 'No price history for this range.'));
     var closes = pts.map(function (p) { return p.price; });
     // R4.3: the chart palette (price = series 1, then the indicators); never gain / loss colours
@@ -95,8 +96,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (on.sma200) lines.push({ id: 'sma200', v: sma(closes, 200), c: 'var(--chart-4)', w: 1.2 });
     if (on.ema20) lines.push({ id: 'ema20', v: ema(closes, 20), c: 'var(--chart-2)', w: 1.2 });
     var bb = on.bb ? bollinger(closes, 20, 2) : null;
-    var narrow = W.matchMedia && W.matchMedia('(max-width: 640px)').matches;
-    var Wd = narrow ? 420 : 760, H = narrow ? 240 : 260, padL = 8, padR = 52, padT = 8, padB = 18;
+    var Wd = box[1], H = Wd < 480 ? 220 : 300, padL = 8, padR = 56, padT = 8, padB = 22;
     var all = [];
     lines.forEach(function (l) { l.v.forEach(function (x) { if (isNum(x)) all.push(x); }); });
     if (bb) bb.upper.concat(bb.lower).forEach(function (x) { if (isNum(x)) all.push(x); });
@@ -118,11 +118,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }
     lines.forEach(function (l) { parts.push(e('path', { key: l.id, d: path(l.v), style: { stroke: l.c }, strokeWidth: l.w, fill: 'none' })); });
     [hi, (hi + lo) / 2, lo].forEach(function (v, i) {
-      parts.push(e('text', { key: 'y' + i, x: Wd - padR + 6, y: Y(v) + 4, fontSize: 10, className: 'ui-svg-dim' }, (W.MaerminI18n ? W.MaerminI18n.num(v, v < 10 ? 2 : 0) : v.toFixed(2))));
+      parts.push(e('text', { key: 'y' + i, x: Wd - padR + 6, y: Y(v) + 4, fontSize: 12, className: 'ui-svg-dim' }, (W.MaerminI18n ? W.MaerminI18n.num(v, v < 10 ? 2 : 0) : v.toFixed(2))));
     });
-    parts.push(e('text', { key: 'x0', x: padL, y: H - 4, fontSize: 10, className: 'ui-svg-dim' }, W.MaerminI18n ? W.MaerminI18n.date(pts[0].date) : pts[0].date));
-    parts.push(e('text', { key: 'x1', x: Wd - padR, y: H - 4, fontSize: 10, textAnchor: 'end', className: 'ui-svg-dim' }, W.MaerminI18n ? W.MaerminI18n.date(pts[pts.length - 1].date) : pts[pts.length - 1].date));
-    var main = e('svg', { key: 'main', 'data-testid': 'rs-chart', viewBox: '0 0 ' + Wd + ' ' + H, role: 'img', 'aria-label': __('rsChartLabel', 'Price chart'), className: 'ui-svg-full' }, parts);
+    parts.push(e('text', { key: 'x0', x: padL, y: H - 4, fontSize: 12, className: 'ui-svg-dim' }, W.MaerminI18n ? W.MaerminI18n.date(pts[0].date) : pts[0].date));
+    parts.push(e('text', { key: 'x1', x: Wd - padR, y: H - 4, fontSize: 12, textAnchor: 'end', className: 'ui-svg-dim' }, W.MaerminI18n ? W.MaerminI18n.date(pts[pts.length - 1].date) : pts[pts.length - 1].date));
+    var main = e('svg', { key: 'main', ref: box[0], 'data-testid': 'rs-chart', viewBox: '0 0 ' + Wd + ' ' + H, role: 'img', 'aria-label': __('rsChartLabel', 'Price chart'), className: 'ui-svg-full' }, parts);
     if (!on.macd) return main;
     var m = macd(closes), mh = 90, vals = [];
     m.macd.concat(m.signal).concat(m.hist).forEach(function (x) { if (isNum(x)) vals.push(Math.abs(x)); });
@@ -132,7 +132,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var bars = m.hist.map(function (v, i) { return isNum(v) ? e('rect', { key: 'h' + i, x: X(i) - 0.8, y: Math.min(MY(v), mh / 2), width: 1.6, height: Math.abs(MY(v) - mh / 2), style: { fill: v >= 0 ? 'var(--gain)' : 'var(--loss)' }, opacity: 0.6 }) : null; });
     var sub = e('svg', { key: 'macd', 'data-testid': 'rs-macd', viewBox: '0 0 ' + Wd + ' ' + mh, role: 'img', 'aria-label': 'MACD', className: ['ui-svg-full', 'ui-rs-macd'].join(' ') },
       bars, e('path', { d: mp(m.macd), className: 'ui-svg-c1-stroke', strokeWidth: 1.2, fill: 'none' }), e('path', { d: mp(m.signal), className: 'ui-svg-c3-stroke', strokeWidth: 1.2, fill: 'none' }),
-      e('text', { x: padL, y: 12, fontSize: 10, className: 'ui-svg-dim' }, __('rsMacdLabel', 'MACD (12, 26, 9)')));
+      e('text', { x: padL, y: 12, fontSize: 12, className: 'ui-svg-dim' }, __('rsMacdLabel', 'MACD (12, 26, 9)')));
     return e('div', null, main, sub);
   }
 
@@ -151,6 +151,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var s2 = useState('1y'); var range = s2[0], setRange = s2[1];
     var s3 = useState({ state: 'idle', points: [] }); var series = s3[0], setSeries = s3[1];
     var s4 = useState({ sma50: true, sma200: false, ema20: false, bb: false, macd: false }); var on = s4[0], setOn = s4[1];
+    var s5 = useState(false); var allPicks = s5[0], setAllPicks = s5[1];
     var base = String(props.workerUrl || '').replace(/\/+$/, '');
     useEffect(function () { setDraft(sym); }, [sym]);
     useEffect(function () {
@@ -195,13 +196,14 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var eps = d ? epsSurprises(d.earnings) : [];
     var lastClose = series.points.length ? series.points[series.points.length - 1].price : null;
 
+    var picks = props.symbols || [];
     var go = function () { var s = draft.trim().toUpperCase(); if (s && props.onSymbol) props.onSymbol(s); };
     var legend = [{ series: '1', label: __('rsLegendPrice', 'Price') }]
       .concat(on.sma50 ? [{ series: '3', label: __('rsSma50', 'SMA 50') }] : [], on.sma200 ? [{ series: '4', label: __('rsSma200', 'SMA 200') }] : [], on.ema20 ? [{ series: '2', label: __('rsEma20', 'EMA 20') }] : []);
     return e('div', { 'data-testid': 'research-view', className: 'ui-view' },
       e('div', { className: 'ui-view__bar' },
-        e('h2', { className: 'ui-section-title' }, d ? d.name + ' · ' + sym : (sym || __('rsTitle', 'Research')),
-          ' ', W.MaerminDemoFixtures && W.MaerminDemoFixtures.badge ? W.MaerminDemoFixtures.badge(React, props.theme, base) : null),
+        e(sym ? 'h2' : 'div', { className: sym ? 'ui-section-title' : undefined }, d ? d.name + ' · ' + sym : sym,
+          sym ? ' ' : null, W.MaerminDemoFixtures && W.MaerminDemoFixtures.badge ? W.MaerminDemoFixtures.badge(React, props.theme, base) : null),
         e('div', { className: 'ui-rs-pick' },
           e('input', { 'data-testid': 'rs-symbol', list: 'rs-symbols', value: draft, placeholder: __('rsSymbolPh', 'Symbol, e.g. AAPL or SAP.DE'), 'aria-label': __('rsSymbol', 'Symbol'), className: ['ui-input', 'ui-rs-pick__input'].join(' '),
             onChange: function (ev) { setDraft(ev.target.value); }, onKeyDown: function (ev) { if (ev.key === 'Enter') go(); } }),
@@ -211,7 +213,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           sym && props.onCharts ? e(UIC.Button, { 'data-testid': 'rs-charts', onClick: function () { props.onCharts(sym); } }, __('rsCharts', 'Open in Charts')) : null)),
       !base ? e(UIC.EmptyState, { kind: 'worker', compact: true, testid: 'rs-need-worker', text: __('rsNeedWorker', 'The research page loads market data through your own Worker (API Settings) or the shared price service.'),
         action: W.MaerminUI && W.MaerminUI.workerAction ? W.MaerminUI.workerAction() : undefined }) : null,
-      !sym ? e(UIC.EmptyState, { title: __('rsTitle', 'Research'), text: __('rsPick', 'Pick a symbol: one you hold, one on your watchlist, or any other.') }) : null,
+      // your own symbols, one click away (as on Charts)
+      base && !sym && picks.length ? e('div', { className: ['ui-chips', 'ui-ch-picks'].join(' '), role: 'group', 'aria-label': __('kcYourSymbols', 'Your symbols') },
+        (allPicks ? picks : picks.slice(0, 16)).map(function (s) { return e(UIC.Chip, { key: s, 'data-testid': 'rs-pick', onClick: function () { props.onSymbol && props.onSymbol(s); } }, s); }),
+        !allPicks && picks.length > 16 ? e(UIC.Chip, { key: 'more', onClick: function () { setAllPicks(true); } }, __('kcMorePicks', '+{n} more', { n: picks.length - 16 })) : null) : null,
+      !sym ? e(UIC.EmptyState, { text: __('rsPick', 'Pick a symbol: one you hold, one on your watchlist, or any other.') }) : null,
       sym && base ? e(UIC.ChartFrame, { 'data-testid': 'rs-chart-card', legend: legend,
           title: e('span', { 'data-testid': 'rs-price', className: ['ui-rs-price', 'num'].join(' ') }, priceTxt(d && d.price != null ? d.price : lastClose)),
           action: e(UIC.Segmented, { label: __('rsRange', 'Range'), value: range, size: 'sm', onChange: setRange,

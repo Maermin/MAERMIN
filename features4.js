@@ -154,8 +154,8 @@ function PortfolioManagerView({ portfolios, activePortfolioId, transactions, pri
           React.createElement('button', { type: 'button', 'data-pf-switch': ALL, className: 'ui-pf-card__name', onClick: () => setActivePortfolioId(ALL), 'aria-pressed': on },
             '◈ ' + __('allPortfolios', 'All Portfolios')),
           React.createElement('p', { className: 'ui-pf-card__hint' }, __('pfAllHint', 'Read-only: all {n} portfolios combined. New bookings go into a portfolio.', { n: portfolioStats.length })),
-          React.createElement('div', { className: ['ui-pf-card__value', 'num'].join(' ') }, formatPrice(value)),
-          React.createElement('div', { className: 'ui-pf-card__meta' }, `${__('invested', 'Invested')}: ${formatPrice(invested)}`));
+          React.createElement('div', { className: ['ui-pf-card__value', 'num'].join(' ') }, money(value)),
+          React.createElement('div', { className: 'ui-pf-card__meta' }, `${__('invested', 'Invested')}: ${money(invested)}`));
       })(),
       portfolioStats.map(p =>
         // P5-1.2: the card is a plain container (it was a role="button" holding
@@ -216,7 +216,7 @@ function PortfolioManagerView({ portfolios, activePortfolioId, transactions, pri
           React.createElement('div', { className: ['ui-pf-card__value', 'num'].join(' ') }, money(p.value)),
           React.createElement('div', { className: 'ui-pf-card__meta' },
             React.createElement('span', { className: 'num ' + (p.pnl > 0 ? 'tone-gain' : p.pnl < 0 ? 'tone-loss' : '') },
-              `${p.pnl > 0 ? '▲ +' : p.pnl < 0 ? '▼ ' : ''}${formatPrice(p.pnl)} (${window.MaerminI18n.pct(p.pnlPct, 1)})`),
+              `${p.pnl > 0 ? '▲ +' : p.pnl < 0 ? '▼ ' : ''}${money(p.pnl)} (${window.MaerminI18n.pct(p.pnlPct, 1, true)})`),
             React.createElement('span', null, __('pfTxCount', '{n} {n:transaction|transactions}', { n: p.txCount }))
           ),
           // P5-1.4: optional clearing account (Verrechnungskonto)

@@ -617,14 +617,27 @@ function Heading(props) {
 }
 
 // Stat / KPI: label, value (tone from the figure or given), sub line, split figures.
-// A figure never ends in "…": when it is wider than its card, its font steps
-// down (to 55 % at most) until it fits; again when the card is resized.
+// A figure never ends in "…": when it is wider than its card, its font goes down
+// in steps, so neighbouring figures end up at the same size; when even the
+// smallest step is too wide, the figure wraps. Again when the card is resized.
+const FIT_STEPS = [1, 0.875, 0.75, 0.625];
 function fitText(el) {
   if (!el) return;
   el.style.fontSize = '';
-  if (el.scrollWidth <= el.clientWidth) return;
+  el.classList.remove('is-wrapped');
+  if (!el.clientWidth || typeof document.createRange !== 'function') return;
+  // the text's own width: scrollWidth is rounded and hides a last half pixel,
+  // enough for the browser to draw "…" instead of the currency
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const wide = () => range.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.05;
+  if (!wide()) return;
   const max = parseFloat(getComputedStyle(el).fontSize) || 0;
-  for (let s = max - 1; s >= max * 0.55 && el.scrollWidth > el.clientWidth; s -= 1) el.style.fontSize = s + 'px';
+  for (let i = 1; i < FIT_STEPS.length; i++) {
+    el.style.fontSize = Math.max(14, Math.round(max * FIT_STEPS[i])) + 'px';
+    if (!wide()) return;
+  }
+  el.classList.add('is-wrapped');
 }
 function useFitText(ref, dep) {
   (typeof document !== 'undefined' && document.createElement ? React.useLayoutEffect : useEffect)(() => { fitText(ref.current); });
@@ -635,6 +648,37 @@ function useFitText(ref, dep) {
     ro.observe(el.parentElement || el);
     return () => ro.disconnect();
   }, [dep]);
+}
+
+// Width of a chart's box in px, so an SVG can use it as its viewBox: one unit is
+// one pixel and axis text keeps its 12 px on every screen (it scaled with the
+// drawing: 21 px on a wide card, 4 px on a phone). Put `ref` on the <svg>.
+function useChartWidth(fallback) {
+  const ref = useRef(null), seen = useRef({});
+  const [w, setW] = React.useState(0);
+  (typeof document !== 'undefined' && document.createElement ? React.useLayoutEffect : useEffect)(() => {
+    const el = ref.current && ref.current.parentElement;
+    if (el === seen.current.el) return;
+    if (seen.current.ro) seen.current.ro.disconnect();
+    seen.current = { el };
+    if (!el || typeof getComputedStyle !== 'function') return;
+    const cs = getComputedStyle(el);
+    const now = Math.round(el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+    if (now > 0) setW(now);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => { const x = Math.round(entries[0].contentRect.width); if (x > 0) setW(x); });
+    ro.observe(el);
+    seen.current.ro = ro;
+  });
+  useEffect(() => () => { if (seen.current.ro) seen.current.ro.disconnect(); seen.current = {}; }, []);
+  return [ref, w || fallback];
+}
+
+// Axis figures: short, with their unit, in the reporting currency and hidden in
+// privacy mode (formatPrice.axis from the app; plain euro without it).
+function axisMoney(formatPrice, symbol) {
+  if (formatPrice && formatPrice.axis) return formatPrice.axis;
+  return (v) => window.MaerminI18n.compact(v) + (symbol ? ' ' + symbol : '');
 }
 
 function Stat(props) {
@@ -945,7 +989,7 @@ function ChartFrame(props) {
   props.source ? h('p', { className: 'ui-chart__source' }, props.source) : null);
 }
 
-Object.assign(Components, { useNarrow, EmptyState, Skeleton, RowMenu, Table, Modal, ChartFrame });
+Object.assign(Components, { useNarrow, useChartWidth, axisMoney, EmptyState, Skeleton, RowMenu, Table, Modal, ChartFrame });
 
 // ---- R2.1: app shell — Rail, PageHeader, Dock (DESIGN-SYSTEM § 4, § 9) ----
 const shellIcon = (name, size) => (window.MaerminIcon ? window.MaerminIcon(name, { size }) : null);
@@ -1042,7 +1086,7 @@ function HoldingsMap(props) {
         const tiny = c.sum > 0 && it.value / c.sum < MAP_MIN_SHARE;
         return h('button', {
         key: it.key, type: 'button', className: 'ui-map__tile', 'data-map-key': it.key,
-        style: { flexGrow: it.value, background: mapTint(it.pct) }, title: it.title,
+        style: { flexGrow: it.value, '--tint': mapTint(it.pct) }, title: it.title,
         'aria-label': it.title, onClick: props.onPick ? () => props.onPick(it) : undefined,
         tabIndex: tiny ? -1 : undefined, 'aria-hidden': tiny ? 'true' : undefined
       },
