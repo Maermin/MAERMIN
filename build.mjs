@@ -152,7 +152,7 @@ const prodHtml = `<!DOCTYPE html>
   <meta http-equiv="Content-Security-Policy" content="${CSP_OUT}">
   <title>MAERMIN v12.2 - Private Portfolio Tracker</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#10151f">
+  <meta name="theme-color" content="#0c0b12">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="icon.svg">
   <meta name="mobile-web-app-capable" content="yes">

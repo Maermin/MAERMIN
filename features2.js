@@ -18,15 +18,6 @@ const { useState, useEffect, useRef, useMemo } = React;
 // UTILS
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Money-Weighted Return (XIRR). Delegates to the pure, Node-tested
-// MaerminReturns engine (returns-engine.js), which requires a sign change and
-// verifies convergence — fixing the old inline version that returned a bogus
-// clamped rate for degenerate (all-outflow / non-converging) inputs.
-function calcXIRR(cashflows) {
-  if (typeof window !== 'undefined' && window.MaerminReturns) return window.MaerminReturns.xirr(cashflows);
-  return null; // engine always present in the app load order; null is the safe miss
-}
-
 // Time-Weighted Return from price history. Delegates to the pure MaerminReturns
 // engine (returns-engine.js) — same logic, now Node-tested.
 function calcTWR(priceHistory, portfolio, transactions) {
@@ -1472,7 +1463,6 @@ if (typeof window !== 'undefined') {
     BrokerImportWizard,
     PositionNotesView,
     DividendCalendarView,
-    calcXIRR,
     calcTWR
   };
 }

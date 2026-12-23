@@ -133,7 +133,6 @@
    (Vault && Vault.META_KEY) || 'maermin_vault_meta'].forEach(function (k) { INFRA_KEYS[k] = true; });
 
   function isSensitive(key) { return !!sensitiveSet[key] && !INFRA_KEYS[key]; }
-  function registerSensitiveKey(key) { if (key && !INFRA_KEYS[key]) sensitiveSet[key] = true; }
 
   // ---- in-memory plaintext store -------------------------------------------
   var mem = null;             // null = not hydrated; object = unlocked plaintext map
@@ -729,7 +728,6 @@
   var api = {
     SENSITIVE_KEYS: SENSITIVE_KEYS,
     isSensitive: isSensitive,
-    registerSensitiveKey: registerSensitiveKey,
     adoptPlaintext: adoptPlaintext,
     isEnabled: isEnabled,
     enableAtRest: enableAtRest,

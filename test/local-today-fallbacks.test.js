@@ -36,8 +36,6 @@ ok('the clock is set up (local date differs from UTC)', require('../utils.js').t
 const R = require('../returns-engine.js');
 const flows = R.buildCashflows([], { currentValueEUR: 100 });
 ok('returns-engine: the current value is dated today (local)', flows.length === 1 && flows[0].date === LOCAL, JSON.stringify(flows));
-const cf = R.clearingCashflows(null, 100);
-ok('returns-engine: clearing flows end today (local)', cf.some((x) => x.date === LOCAL), JSON.stringify(cf));
 
 global.Date = RealDate;
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

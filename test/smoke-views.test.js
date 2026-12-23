@@ -96,7 +96,7 @@ globalThis.window.MaerminComponents = require('../renderer-components.js').Compo
 // ---------------------------------------------------------------------------
 const VIEW_MODULES = [
   { file: '../features.js',         ns: 'MaerminFeatures',  comps: ['Sparkline', 'WatchlistView'] },
-  { file: '../features2.js',        ns: 'MaerminFeatures2', comps: ['ReturnsView', 'ReturnsHeatmap', 'GrossNetSwitch', 'RebalancingView', 'BrokerImportWizard', 'PositionNotesView', 'DividendCalendarView', 'calcXIRR', 'calcTWR'] },
+  { file: '../features2.js',        ns: 'MaerminFeatures2', comps: ['ReturnsView', 'ReturnsHeatmap', 'GrossNetSwitch', 'RebalancingView', 'BrokerImportWizard', 'PositionNotesView', 'DividendCalendarView', 'calcTWR'] },
   { file: '../features3.js',        ns: 'MaerminFeatures3', comps: ['PositionDetailModal', 'CS2SkinPicker', 'SymbolPicker'] },
   { file: '../features4.js',        ns: 'MaerminFeatures4', comps: ['usePortfolios', 'PortfolioManagerView', 'SavingsPlanView', 'DividendForecastView', 'FIFOView', 'calcFIFO'] },
   { file: '../features5.js',        ns: 'MaerminFeatures5', comps: ['NetWorthView', 'CashflowChart', 'FeeAnalyzer'] },
@@ -118,7 +118,7 @@ const VIEW_MODULES = [
   { file: '../options-engine.js',   ns: 'MaerminOptions',         comps: ['Panel', 'buildOptionPositions', 'positionMetrics', 'computeStats', 'validateOptionTx', 'contractSymbol', 'hasOptionTransactions'] },
   { file: '../german-tax-view.js',  ns: 'MaerminGermanTaxView',   comps: ['Panel', 'SettingsPanel', 'priceAt', 'qtyAt', 'prefillRow'] },
   { file: '../pdf-import.js',       ns: 'MaerminPdfImport',       comps: ['parseText', 'parseStatement', 'detectBrokerFromText', 'candidatesToCSV', 'parseFiles', 'ensurePdfJs'] },
-  { file: '../fx-attribution.js',   ns: 'MaerminFxAttribution',   comps: ['Panel', 'decompose', 'attribute', 'invertSeries', 'currencyOfPositions', 'rowsFromPortfolio'] },
+  { file: '../fx-attribution.js',   ns: 'MaerminFxAttribution',   comps: ['Panel', 'decompose', 'attribute', 'currencyOfPositions', 'rowsFromPortfolio'] },
   { file: '../value-attribution.js', ns: 'MaerminValueAttribution', comps: ['Panel', 'compute', 'periodStart', 'biggest'] },
   { file: '../dividend-history.js', ns: 'MaerminDividendHistory', comps: ['View', 'matrix', 'growth', 'months', 'backtest', 'amountOf'] },
   { file: '../holding-returns.js',   ns: 'MaerminHoldingReturns', comps: ['Panel', 'flowsOf', 'irr', 'irrBy', 'trades', 'capitalFlow'] },

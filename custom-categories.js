@@ -97,7 +97,6 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   }
   function label(id, state) { var c = get(id, arguments.length > 1 ? state : load()); return c ? c.label : id; }
   function color(id, state) { var c = get(id, arguments.length > 1 ? state : load()); return c ? c.color : '#8b94a7'; }
-  function isCustom(id, state) { return ids(arguments.length > 1 ? state : load()).indexOf(slug(id)) !== -1; }
 
   function add(state, lbl, col) {
     state = normalize(state);
@@ -145,7 +144,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   var api = {
     STORAGE_KEY: STORAGE_KEY, SCHEMA: SCHEMA, BUILTINS: BUILTINS, RESERVED: RESERVED,
     slug: slug, pickColor: pickColor, normalize: normalize,
-    customList: customList, ids: ids, all: all, get: get, label: label, color: color, isCustom: isCustom,
+    customList: customList, ids: ids, all: all, get: get, label: label, color: color,
     add: add, remove: remove, rename: rename, setColor: setColor,
     load: load, save: save
   };

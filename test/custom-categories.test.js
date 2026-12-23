@@ -44,7 +44,7 @@ const EMPTY = { version: 1, categories: [] };
   s2 = C.add(s2, 'P2P Loans', '#abcdef');
   ok('add with colour', s2.categories[1].color === '#abcdef');
 
-  // ---- ids / all / get / label / color / isCustom (explicit state) ----
+  // ---- ids / all / get / label / color (explicit state) ----
   ok('ids returns custom ids only', C.ids(s2).join(',') === 'real_estate,p2p_loans');
   const all = C.all(s2);
   ok('all merges built-ins first', all[0].id === 'crypto' && all[0].custom === false);
@@ -58,8 +58,6 @@ const EMPTY = { version: 1, categories: [] };
   ok('label resolves built-in', C.label('crypto', s2) === 'Crypto');
   ok('label falls back to id', C.label('unknown_x', s2) === 'unknown_x');
   ok('color resolves custom', C.color('p2p_loans', s2) === '#abcdef');
-  ok('isCustom true for custom', C.isCustom('real_estate', s2) === true);
-  ok('isCustom false for built-in', C.isCustom('crypto', s2) === false);
 
   // ---- rename / setColor / remove ----
   let s3 = C.rename(s2, 'real_estate', 'Property');
@@ -69,7 +67,7 @@ const EMPTY = { version: 1, categories: [] };
   s3 = C.setColor(s3, 'real_estate', 'not-a-color');
   ok('setColor ignores bad colour', C.color('real_estate', s3) === '#00ff00');
   s3 = C.remove(s3, 'real_estate');
-  ok('remove deletes', C.isCustom('real_estate', s3) === false && C.ids(s3).length === 1);
+  ok('remove deletes', C.ids(s3).indexOf('real_estate') === -1 && C.ids(s3).length === 1);
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

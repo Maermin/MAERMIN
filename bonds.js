@@ -192,11 +192,6 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
     return parseFloat(s);
   }
-  function fromForm(o) {
-    o = o || {};
-    return { quantity: parseAmount(o.nominal), price: parseAmount(o.pricePct) / 100 };
-  }
-
   // ---- prices ------------------------------------------------------------------
   // { SYMBOL: price per unit of nominal in EUR } from the manual quotes;
   // toEUR(value, currency) converts.
@@ -461,7 +456,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   var api = {
     STORAGE_KEY: STORAGE_KEY, CATEGORY: CATEGORY, FREQUENCIES: FREQUENCIES, DAY_COUNTS: DAY_COUNTS,
     normalize: normalize, termsOf: termsOf, schedule: schedule, period: period, yearFraction: yearFraction,
-    accrued: accrued, couponAmount: couponAmount, ytm: ytm, parseAmount: parseAmount, fromForm: fromForm,
+    accrued: accrued, couponAmount: couponAmount, ytm: ytm, parseAmount: parseAmount,
     priceMap: priceMap, catchUp: catchUp, accruedRows: accruedRows, setTerms: setTerms, setPrice: setPrice,
     toForm: toForm, txExtras: txExtras, termsFromForm: termsFromForm, proposeAccrued: proposeAccrued,
     load: load, save: save, FormFields: FormFields, Panel: Panel

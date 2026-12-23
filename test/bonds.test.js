@@ -69,11 +69,6 @@ const sell = (date, nominal, pct, extra) => Object.assign(buy(date, nominal, pct
   ok('nothing accrues before issue or after maturity', B.accrued(fresh, 10000, '2025-08-01') === 0 && B.accrued(BUND, 10000, '2030-07-01') === 0);
   ok('regular coupon = nominal x coupon / frequency', near(B.couponAmount(BUND, 10000, '2026-06-15'), 200) && near(B.couponAmount(semi, 1000, '2027-02-28'), 15));
 
-  // ---- form helper -----------------------------------------------------------
-  const f = B.fromForm({ nominal: '10.000', pricePct: '98,5' });
-  ok('form: nominal and price in % become quantity and a price per unit of nominal', f.quantity === 10000 && near(f.price, 0.985, 1e-12), f);
-  ok('form: market value = nominal x price %', near(f.quantity * f.price, 9850));
-
   // ---- coupon and redemption catch-up ---------------------------------------
   const bonds = { DE0001102499: BUND };
   const base = [buy('2026-03-01', 10000, 98.5, { accruedInterest: 141.92 }), sell('2026-12-01', 4000, 99, { accruedInterest: 37.92 })];

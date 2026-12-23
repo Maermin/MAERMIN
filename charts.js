@@ -13,7 +13,7 @@
 // Nothing else in the app depends on it.
 //
 // Pure helpers (Node-tested in test/charts.test.js): TIMEFRAMES / timeframe,
-// TYPES / type / availableTypes / usableType, SCALES, normalizePrefs /
+// TYPES / type / usableType, SCALES, normalizePrefs /
 // loadPrefs / savePrefs (key maermin_chart_prefs: encrypted at rest because
 // it names a symbol; in backups), requestUrl, toKLine, rangeChange,
 // precision, quickPicks, chartStyles (library colours from the design tokens).
@@ -62,7 +62,6 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     for (var i = 0; i < TYPES.length; i++) if (TYPES[i].id === id) return TYPES[i];
     return null;
   }
-  function availableTypes(ohlc) { return TYPES.filter(function (t) { return ohlc || !t.needsOhlc; }); }
   function usableType(id, ohlc) {
     var t = type(id) || TYPES[0];
     return ohlc || !t.needsOhlc ? t.id : 'line';
@@ -1073,7 +1072,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   }
 
   var api = {
-    LIB: LIB, TIMEFRAMES: TIMEFRAMES, timeframe: timeframe, TYPES: TYPES, type: type, availableTypes: availableTypes, usableType: usableType,
+    LIB: LIB, TIMEFRAMES: TIMEFRAMES, timeframe: timeframe, TYPES: TYPES, type: type, usableType: usableType,
     SCALES: SCALES, PREFS_KEY: PREFS_KEY, normalizePrefs: normalizePrefs, loadPrefs: loadPrefs, savePrefs: savePrefs,
     requestUrl: requestUrl, toKLine: toKLine, localNum: localNum, localDate: localDate, fitTicks: fitTicks, placeMarks: placeMarks, tradeCounts: tradeCounts, ratingRows: ratingRows, rangeChange: rangeChange, precision: precision, quickPicks: quickPicks, chartStyles: chartStyles,
     View: View

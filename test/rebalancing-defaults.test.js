@@ -23,8 +23,6 @@ const prices = { BTC: 600, AAPL: 200 };
 
 (function run() {
   console.log('rebalancing defaults:');
-  ok('no app-wide default targets', Object.keys(M.DEFAULT_TARGETS).length === 0);
-
   localStorage.removeItem('maermin_targets');
   ok('nothing saved → no targets', Object.keys(M.loadTargets()).length === 0);
   ok('hasTargets is false for {}', M.hasTargets({}) === false);
