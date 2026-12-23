@@ -42,11 +42,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     try { return require('./fx-history.js'); } catch (e) { return null; }
   }
   function I18N() { return (typeof window !== 'undefined' && window.MaerminI18n) || require('./i18n.js'); }
-  // Amount of a transaction in EUR (the ledger's rule: USD at the rate of the
-  // date, other fiat through the currency history).
+  // Amount of a transaction in EUR (the ledger's rule: a rate stored on the
+  // booking, else USD at the rate of the date, other fiat through its history).
   function eur(amount, tx, rate, fxAt) {
     var F = fxh();
-    if (F && F.txToEUR) return F.txToEUR(amount, tx.currency, tx.date, rate, fxAt).value;
+    if (F && F.txAmountToEUR) return F.txAmountToEUR(amount, tx, rate, fxAt).value;
     return String(tx.currency || 'EUR').toUpperCase() === 'USD' && rate > 0 ? num(amount) * rate : num(amount);
   }
   function isFiat(cur) {
@@ -109,10 +109,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var rate = num(opts.exchangeRate) || 1;
     var start = year + '-01-01', end = year + '-12-31';
     var txs = (transactions || []).filter(function (tx) { return tx && !NON_HOLDINGS[tx.category] && (tx.type === 'buy' || tx.type === 'sell'); });
-    var L = ledger(), lo = { exchangeRate: rate, fxAt: opts.fxAt };
-    var open = L.build(txs.filter(function (tx) { return ymd(tx.date) < start; }), lo).groups;
-    var close = L.build(txs.filter(function (tx) { return ymd(tx.date) <= end; }), lo).groups;
-    var bought = L.build(txs.filter(function (tx) { return tx.type === 'buy' && ymd(tx.date) >= start && ymd(tx.date) <= end; }), lo).groups;
+    // lots never move between portfolios (the asset statement's rule); one row per holding
+    var L = ledger(), lo = { exchangeRate: rate, fxAt: opts.fxAt, perPortfolio: true };
+    var open = L.mergePools(L.build(txs.filter(function (tx) { return ymd(tx.date) < start; }), lo));
+    var close = L.mergePools(L.build(txs.filter(function (tx) { return ymd(tx.date) <= end; }), lo));
+    var bought = L.mergePools(L.build(txs.filter(function (tx) { return tx.type === 'buy' && ymd(tx.date) >= start && ymd(tx.date) <= end; }), lo));
     var keys = {};
     [open, close].forEach(function (g) { Object.keys(g).forEach(function (k) { keys[k] = true; }); });
     var rows = Object.keys(keys).sort().map(function (k) {

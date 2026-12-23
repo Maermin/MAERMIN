@@ -479,8 +479,8 @@
   }
 
   // ---- ESPP panel (Package 4) ----------------------------------------------------------
-  function warnText(w, I) {
-    var amt = I.moneyAuto(w.excess, w.currency);
+  function warnText(w, I, privacy) {
+    var amt = privacy ? '••••••' : I.moneyAuto(w.excess, w.currency);
     return w.kind === 'bonusOverCap' ? __('eqWarnBonusCap', '{month}: the bonus month passes the cap by {amount}', { month: w.month, amount: amt })
       : w.kind === 'overCap' ? __('eqWarnCap', '{month}: over the cap by {amount}', { month: w.month, amount: amt })
         : __('eqWarnShares', '{month}: share limit reached, {amount} not invested', { month: w.month, amount: amt });
@@ -547,7 +547,7 @@
         __('eqHeadroom', 'Room left under the cap: {period} this offering, {year} this year', {
           period: open.headroom.period != null ? money(open.headroom.period, open.headroom.currency) : '–', year: open.headroom.year != null ? money(open.headroom.year, open.headroom.currency) : '–' })) : null,
       sc.offerings.some(function (r) { return r.warnings.length; }) ? h('ul', { className: 'ui-note', 'data-testid': 'eq-espp-warnings' },
-        sc.offerings.reduce(function (a, r) { return a.concat(r.warnings); }, []).map(function (w, i) { return h('li', { key: i, className: 'tone-warning' }, warnText(w, I) + (s.caps.excess === 'carry' ? ' · ' + __('eqCarried', 'carried over') : ' · ' + __('eqRefunded', 'refunded'))); })) : null,
+        sc.offerings.reduce(function (a, r) { return a.concat(r.warnings); }, []).map(function (w, i) { return h('li', { key: i, className: 'tone-warning' }, warnText(w, I, props.privacy) + (s.caps.excess === 'carry' ? ' · ' + __('eqCarried', 'carried over') : ' · ' + __('eqRefunded', 'refunded'))); })) : null,
       done.length ? h(UIC.Table, {
         caption: __('eqPurchases', 'Purchases'), 'data-testid': 'eq-espp-purchases',
         columns: [

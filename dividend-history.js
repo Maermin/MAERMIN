@@ -216,7 +216,7 @@
     var txs = props.transactions || [];
     var FX = window.MaerminFxHistory, U = window.MaerminUtils;
     var toEURtx = function (amount, tx) {
-      if (FX && FX.txToEUR) return FX.txToEUR(amount, tx.currency || 'EUR', tx.date, props.exchangeRate, props.fxAt).value;
+      if (FX && FX.txAmountToEUR) return FX.txAmountToEUR(amount, tx, props.exchangeRate, props.fxAt).value;
       return U ? U.toEUR(amount, tx.currency || 'EUR', props.exchangeRate) : amount;
     };
     var toEURc = function (amount, c, d) {

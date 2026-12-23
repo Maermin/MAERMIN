@@ -140,8 +140,8 @@ function dividendsOf(vault, o) {
     if (t.type !== 'dividend') return;
     const y = ymd(t.date).slice(0, 4);
     if (o.year && y !== String(o.year)) return;
-    const gross = F.txToEUR(num(t.quantity) * num(t.price) || num(t.amount), t.currency, ymd(t.date), o.usdEur).value;
-    const wht = F.txToEUR(Math.max(0, num(t.withholdingTax)), t.currency, ymd(t.date), o.usdEur).value;
+    const gross = F.txAmountToEUR(num(t.quantity) * num(t.price) || num(t.amount), t, o.usdEur).value;
+    const wht = F.txAmountToEUR(Math.max(0, num(t.withholdingTax)), t, o.usdEur).value;
     out.rows.push({ date: ymd(t.date), symbol: String(t.symbol || '').toUpperCase(), grossEUR: gross, withheldEUR: wht });
     const b = out.byYear[y] || (out.byYear[y] = { count: 0, grossEUR: 0 });
     b.count++; b.grossEUR += gross;

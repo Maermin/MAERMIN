@@ -101,7 +101,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         // the cost basis, per-date FX, splits applied — the same cost basis as
         // the positions list and the tax report.
         var L = (typeof window !== 'undefined' && window.MaerminLedger)
-          ? window.MaerminLedger.build(transactions, { exchangeRate: rate, fxAt: props.fxAt, categories: ['stocks'] })
+          ? window.MaerminLedger.build(transactions, { exchangeRate: rate, fxAt: props.fxAt, categories: ['stocks'], perPortfolio: true })
           : { list: [] };
         var lotsBySym = {};
         L.list.forEach(function (g) {

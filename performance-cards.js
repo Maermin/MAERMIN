@@ -226,7 +226,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return {
       maxDd: maxDd, peakDate: ddPeakDate, troughDate: troughDate,
       recovered: recovered, recoveryDate: recoveryDate,
-      currentDd: ds.length ? ds[ds.length - 1].dd : 0
+      currentDd: ds.length ? ds[ds.length - 1].dd : 0,
+      atHigh: !ds.length || ds[ds.length - 1].dd >= -0.05 // no drawdown worth showing right now
     };
   }
 
@@ -374,7 +375,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           e('div', { className: 'ui-tiles' },
             e(UIC.Stat, { className: 'ui-tile', label: (window.MaerminGlossary ? e(window.MaerminGlossary.Term, { id: 'maxDrawdown' }, (t.perfMaxDrawdown || 'Max drawdown')) : (t.perfMaxDrawdown || 'Max drawdown')), value: I.pct(ddStat.maxDd, 1), tone: ddStat.maxDd < 0 ? 'loss' : null }),
             e(UIC.Stat, { className: 'ui-tile', label: t.perfCurrentDd || 'Current', value: I.pct(ddStat.currentDd, 1), tone: ddStat.currentDd < -0.05 ? 'loss' : null }),
-            e(UIC.Stat, { className: 'ui-tile', label: t.perfRecovery || 'Status', value: ddStat.recovered ? '▲ ' + (t.perfRecovered || 'Recovered') : '▼ ' + (t.perfUnderwater || 'Underwater'), tone: ddStat.recovered ? 'gain' : 'loss' })));
+            e(UIC.Stat, { className: 'ui-tile', label: t.perfRecovery || 'Status', value: ddStat.recovered ? '▲ ' + (ddStat.atHigh ? (t.perfRecovered || 'Recovered') : __('perfRecoveredMax', 'Largest drop recovered')) : '▼ ' + (t.perfUnderwater || 'Underwater'), tone: ddStat.recovered ? 'gain' : 'loss' })));
       })() : null;
 
       // ---- #3 goal projection (snapshot CAGR + contributions) ----

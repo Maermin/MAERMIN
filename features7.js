@@ -209,7 +209,8 @@ function NewsFeedView({ portfolio, transactions, apiKeys, theme, formatPrice }) 
       for (const { sym, name, cat } of heldSymbols.slice(0, 5)) {
         try {
           if (cat === 'skins') continue; // no news for CS2 skins
-          const yfSym = sym.toUpperCase();
+          const TK = window.MaerminTickers;
+          const yfSym = (cat === 'crypto' && TK && TK.yahooCryptoSymbol && TK.yahooCryptoSymbol(sym)) || sym.toUpperCase(); // Yahoo: "bitcoin" is BTC-USD
 
           // Yahoo's RSS has no CORS headers and isn't in the CSP connect-src, so
           // a direct fetch can never succeed - only go through the Worker.

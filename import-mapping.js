@@ -128,7 +128,12 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (typeof value === 'number') return value;
     let s = String(value == null ? '' : value).trim();
     if (!s) return NaN;
-    const neg = /^-/.test(s) || /\(.*\)/.test(s); // (123) accounting negatives
+    s = s.replace(/[\u2212\u2012\u2013\uFE63\uFF0D]/g, '-'); // typographic minus signs
+    // Small crypto amounts come as "1.5E-05": a decimal number, never thousands.
+    const ex = s.match(/^([+-]?)(\d+)(?:[.,](\d+))?[eE]([+-]?\d{1,3})$/);
+    if (ex) return parseFloat(`${ex[1]}${ex[2]}.${ex[3] || '0'}e${ex[4]}`);
+    // "-5", "€ -5", SAP's "5-" and (5), the accounting form
+    const neg = /^[^\d]*-\s*[^\d-]*\d/.test(s) || /\d\s*-\s*[^\d]*$/.test(s) || /\(.*\)/.test(s);
     s = s.replace(/[^\d.,]/g, '');
     if (!s) return NaN;
     const lastComma = s.lastIndexOf(',');
@@ -179,7 +184,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (!isNaN(t)) return localDay(t);
     }
     let m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    if (m) return iso(m[1], m[2], m[3]);
     // DD.MM.YYYY  (always day-first)
     m = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/);
     if (m) return iso(m[3], m[2], m[1]);
@@ -194,6 +199,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       else { day = a; month = b; } // default day-first (EU)
       return iso(m[3], month, day);
     }
+    if (/^[\d.,]+$/.test(raw)) return null; // a bare number (an Excel day like 46022) is not a date
     const t = Date.parse(raw);
     if (!isNaN(t)) { const d = new Date(t); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
     return null;
@@ -201,7 +207,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function iso(y, mo, d) {
     y = +y; if (y < 100) y += y < 70 ? 2000 : 1900;
     const p = (n) => String(n).padStart(2, '0');
-    if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return null;
+    if (+mo < 1 || +mo > 12 || +d < 1 || +d > new Date(Date.UTC(2000 + y % 400, +mo, 0)).getUTCDate()) return null; // no 31 February
     return `${y}-${p(mo)}-${p(d)}`;
   }
 
@@ -442,6 +448,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       return { transactions: tr.transactions, errors: tr.errors, warnings: tr.warnings };
     }
     const mapping = suggestMapping(headers);
+    // the file's number format, found like in the wizard ("12,345" in a German file is 12.345)
+    const locale = opts.locale || inferLocale(rows, mapping, sniffDelimiter(splitRecords(text)[0] || ''));
     const catHeader = headers.find((h) => lc(h) === 'category');
     const notesHeader = headers.find((h) => lc(h) === 'notes' || lc(h) === 'note');
     const fallback = QUICK_CATEGORIES.indexOf(opts.category) > -1 ? opts.category : 'crypto';
@@ -449,7 +457,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     rows.forEach((row, i) => {
       const c = catHeader ? lc(row[catHeader]) : '';
       const category = QUICK_CATEGORIES.indexOf(c) > -1 ? c : fallback;
-      const res = applyMapping([row], mapping, { category, locale: opts.locale, currency: opts.currency });
+      const res = applyMapping([row], mapping, { category, locale, currency: opts.currency });
       res.errors.forEach((e) => errors.push(Object.assign({}, e, { row: i + 1 })));
       res.transactions.forEach((tx) => {
         if (notesHeader && row[notesHeader]) tx.notes = String(row[notesHeader]);

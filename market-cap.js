@@ -90,7 +90,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function prefetchCaps(symbols, opts) {
     opts = opts || {};
     var workerUrl = opts.workerUrl;
-    var fetchImpl = opts.fetch || (typeof fetch !== 'undefined' ? fetch : null);
+    var U = typeof window !== 'undefined' && window.MaerminUtils;
+    var fetchImpl = opts.fetch || (U && U.sharedFetch ? function (u) { return U.sharedFetch(u); } : (typeof fetch !== 'undefined' ? fetch : null));
     if (!workerUrl || !fetchImpl || !Array.isArray(symbols) || !symbols.length) return Promise.resolve(loadCache());
     var cache = loadCache();
     // Only real tickers: a CS2 skin filed as a stock would just 404 upstream.

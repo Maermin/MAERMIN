@@ -451,7 +451,7 @@
     var dates = [];
     rows.forEach(function (t) { var d = ymd(t.date); if (dates.indexOf(d) === -1) dates.push(d); });
     return dates.map(function (d) {
-      var built = L.build(rows.filter(function (t) { return ymd(t.date) <= d; }), { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt, applyCorporateActions: false });
+      var built = L.build(rows.filter(function (t) { return ymd(t.date) <= d; }), { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt, applyCorporateActions: false, perPortfolio: true });
       var qty = 0, cost = 0;
       built.list.forEach(function (g) { qty += g.openQty; cost += g.openCostEUR; });
       if (Math.abs(qty) < 1e-12) qty = 0;

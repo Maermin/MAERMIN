@@ -220,7 +220,7 @@
     if (effectiveClasses < 1.3) {
       recs.push(fill(t.healthRecOneClass ||
         'Almost everything sits in {cls}. Spreading across asset classes lowers single-market risk.',
-        { cls: classLabel(Object.keys(byClass)[0], t) }));
+        { cls: classLabel(Object.keys(byClass).sort((a, b) => byClass[b] - byClass[a])[0], t) }));
     } else if (effectiveClasses < 1.8 && Object.keys(byClass).length < 3) {
       recs.push(t.healthRecTwoClass ||
         'Two asset classes covered — a small allocation to a third would broaden your base.');

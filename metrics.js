@@ -326,12 +326,14 @@
   // With opts.jurisdiction the tax saved is computed per open lot at that
   // jurisdiction's rate (harvestByLots); without it, `rate` (default: the
   // German flat 26.375 %) is applied to the whole loss as before.
-  //   opts = { jurisdiction: 'de'|'us', asOf, exchangeRate, fxAt, settings, rate }
+  //   opts = { jurisdiction: 'de'|'us', asOf, exchangeRate, fxAt, settings, rate, depots }
   function computeTaxLossHarvest(portfolio, prices, transactions, opts) {
     opts = opts || {};
     var rate = opts.rate != null ? opts.rate : 0.26375;
     var L = opts.jurisdiction ? ledger() : null;
-    var groups = (L && L.build) ? L.build(transactions || [], { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt }).groups : null;
+    // the pools of the tax report: separate depots, crypto per wallet if set
+    var groups = (L && L.build) ? L.mergePools(L.build(transactions || [], { exchangeRate: opts.exchangeRate, fxAt: opts.fxAt, depots: opts.depots,
+      perWallet: opts.jurisdiction === 'de' && opts.settings && opts.settings.cryptoPerWallet ? ['crypto'] : undefined })) : null;
     transactions = transactions || [];
     var now = Date.now();
     var recentBuy = {};

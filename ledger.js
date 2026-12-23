@@ -237,6 +237,30 @@
       .map(function (p) { return String(p.id); });
   }
 
+  // The groups of a perPortfolio / perWallet / depots build folded into one row
+  // per holding ('category|SYMBOL'): lots and disposals side by side, sums
+  // added. Which lot a sale used stays as each pool decided it.
+  function mergePools(built) {
+    var out = {};
+    ((built && built.list) || []).forEach(function (g) {
+      var k = String(g.key).replace(/\|[pdw]:.*$/, ''), m = out[k];
+      if (!m) {
+        m = out[k] = Object.assign({}, g, { key: k, openLots: (g.openLots || []).slice(), disposals: (g.disposals || []).slice() });
+        delete m.portfolioId; delete m.depot; delete m.wallet;
+        return;
+      }
+      m.openLots = m.openLots.concat(g.openLots || []);
+      m.disposals = m.disposals.concat(g.disposals || []);
+      ['openQty', 'openCostEUR', 'realizedGain', 'oversold'].forEach(function (f) { m[f] = (m[f] || 0) + (g[f] || 0); });
+      if (!m.symbolName && g.symbolName) m.symbolName = g.symbolName;
+    });
+    Object.keys(out).forEach(function (k) {
+      out[k].openLots.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      out[k].disposals.sort(function (a, b) { return a.disposalDate < b.disposalDate ? -1 : a.disposalDate > b.disposalDate ? 1 : 0; });
+    });
+    return out;
+  }
+
   // Data-quality findings of a build: buy/sell rows without a positive
   // quantity, sells without enough open units, and transaction currencies that
   // could only be converted approximately or not at all.
@@ -530,7 +554,7 @@
     pairOf: pairOf,
     cashFlows: cashFlows,
     build: build,
-    depotsOf: depotsOf,
+    depotsOf: depotsOf, mergePools: mergePools,
     closedPositions: closedPositions,
     group: group,
     keyOf: keyOf,
