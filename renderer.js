@@ -3920,7 +3920,7 @@ function InvestmentTracker() {
       case 'attribution':
         return window.MaerminFeatures7 ?
           React.createElement(window.MaerminFeatures7.PerformanceAttribution, {
-            portfolio, prices, transactions: activeTransactions, exchangeRate,
+            portfolio, prices, transactions: activeTransactions, exchangeRate, fxAt,
             theme: currentTheme, formatPrice, getCurrencySymbol, t,
             // FX attribution fold-in: the currency dimension of attribution (R4.1: inside the view frame).
             extra: window.MaerminFxAttribution && React.createElement(window.MaerminFxAttribution.Panel, {

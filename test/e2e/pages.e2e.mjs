@@ -10,6 +10,7 @@
 //   5. at 360 and 390 px no page scrolls sideways and no amount is cut; chart
 //      text is 12 px on phone and desktop
 //   6. the booking list shows 50 rows at a time, the search covers all
+//   7. Attribution and Overview show the same gross dividends
 //
 // Demo mode only: in-memory storage, no Worker, every external request aborted.
 // Needs CHROME_PATH or playwright-core's Chromium, like app.e2e.mjs.
@@ -257,6 +258,20 @@ for (const [width, lang] of [[360, 'de'], [390, 'en'], [1440, 'en']]) {
   const found = !!far && await page.evaluate((ids) => ids.every((id) => document.querySelector('main [data-tx-id="' + id + '"]')), far.ids);
   ok('Transactions shows 50 bookings, 50 more on request, and searches all of them', all > 100 && first === 50 && second === 100 && found, { all, first, second, found, far });
   await page.done();
+}
+
+// ---- 7. one figure, two pages ------------------------------------------------------
+{
+  const read = async (view, sel, re) => {
+    const page = await open(view, { mode: 'advanced', width: 1440 });
+    await page.waitForTimeout(1200); // figures count up when they appear
+    const m = (await page.locator(sel).first().innerText()).match(re);
+    await page.done();
+    return m && m[1];
+  };
+  const overview = await read('overview', '[data-testid="ov-returns"]', /([\d.,]+)\s€ gross/);
+  const attribution = await read('attribution', '[data-attr="div"]', /([\d.,]+)\s€/);
+  ok('Attribution shows the same gross dividends as the Overview', !!overview && overview === attribution, { overview, attribution });
 }
 
 await browser.close();
