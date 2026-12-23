@@ -2169,6 +2169,47 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // A typed "1,5" is one and a half, whatever language the browser has: with
+  // <input type="number"> an English browser made 15 of it.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 1000 }, locale: 'en-US' });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    await createVault(page, base);
+    await page.evaluate(() => {
+      localStorage.setItem('maermin_onboarded', '1'); localStorage.setItem('maermin_ui_mode', 'advanced'); window.MaerminPrefs.set('language', 'de');
+      localStorage.setItem('maermin_schema_version', String(window.MaerminMigrations.LATEST));
+      localStorage.setItem('transactions', JSON.stringify([{ id: 'c1', type: 'buy', category: 'stocks', symbol: 'AAPL', quantity: 1.9246, price: 129.9, fees: 0, currency: 'EUR', date: '2025-01-10', portfolioId: 'default' }]));
+    });
+    await page.waitForTimeout(1500);
+    let err = '', shown = '', after = null, typed = '';
+    try {
+      await unlock(page, base);
+      await page.keyboard.press('Escape');
+      await openView(page, 'transactions');
+      await page.locator('[data-tx-action="edit"]').first().click({ timeout: 2000 }).catch(async () => { await page.getByText('AAPL').first().click(); await page.locator('[data-tx-action="edit"]').first().click(); });
+      const q = page.locator('#tx-quantity'), p = page.locator('#tx-price');
+      shown = (await q.inputValue()) + ' ' + (await p.inputValue());
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-d.png' });
+      await q.fill(''); await q.pressSequentially('1,5');
+      await p.fill(''); await p.pressSequentially('1.234,50');
+      typed = await q.inputValue();
+      await p.press('Tab');
+      typed += ' ' + (await p.inputValue());
+      await page.locator('#tx-fees').fill('0,99');
+      if (process.env.SHOT) { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT + '-m.png' }); await page.setViewportSize({ width: 1366, height: 1000 }); }
+      await page.locator('[data-tx-save]').click();
+      await page.waitForTimeout(800);
+      after = await page.evaluate(() => JSON.parse(localStorage.getItem('transactions'))[0]);
+    } catch (e) { err = e.message.split('\n')[0]; }
+    ok('the German form shows 1,9246 and 129,9', shown === '1,9246 129,9', err || shown);
+    ok('the text stays as typed, then in the German form', typed === '1,5 1234,5', err || typed);
+    ok('typed "1,5" is booked as 1.5, "1.234,50" as 1234.5, "0,99" as 0.99', !!after && after.quantity === 1.5 && after.price === 1234.5 && after.fees === 0.99, err || JSON.stringify(after));
+    ok('no page errors in the decimal comma session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // P5-3.10: a merger recorded in the position dialog moves the lots to the
   // new symbol (ratio, cost and dates kept) and books the cash part
   {

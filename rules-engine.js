@@ -355,8 +355,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
                   : field(__('rlTargetLabel', 'Target'), e('input', { value: form.target, onChange: function (ev) { setF({ target: ev.target.value }); }, placeholder: t.rulesTarget || 'target', className: 'ui-input' }))
               ) : null,
               field(__('rlConditionLabel', 'Condition'), sel(form.op, function (v) { setF({ op: v }); }, Object.keys(API.OPS).map(function (k) { return [k, API.OPS[k]]; }), null)),
-              field(__('rlThresholdLabel', 'Threshold'), e('input', {
-                type: 'number', value: form.threshold, onChange: function (ev) { setF({ threshold: ev.target.value }); },
+              field(__('rlThresholdLabel', 'Threshold'), e(window.MaerminComponents.NumberInput, {
+                value: form.threshold, onChange: function (ev) { setF({ threshold: ev.target.value }); },
                 placeholder: API.METRICS[form.metric].unit === '%' ? '%' : '0', className: ['ui-input', 'ui-rl-num'].join(' ')
               })),
               e(UIC.Button, { variant: 'primary', onClick: addCurrent }, t.rulesAdd || 'Add rule'))),

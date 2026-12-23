@@ -196,8 +196,8 @@ function DCAAnalyzerView(props) {
       ),
       React.createElement('div', null,
         React.createElement('label', { className: 'ui-field__label' }, __('ivInvestAmount', 'Investment Amount')),
-        React.createElement('input', {
-          type: 'number', 'aria-label': __('ivInvestAmount', 'Investment Amount'),
+        React.createElement(window.MaerminComponents.NumberInput, {
+          'aria-label': __('ivInvestAmount', 'Investment Amount'),
           value: investAmount,
           onChange: function(e) { setInvestAmount(parseFloat(e.target.value) || 0); },
           className: ['ui-input', 'ui-iv-num'].join(' ')
@@ -897,9 +897,8 @@ function GoalInvestingView(props) {
         ),
         React.createElement('div', null,
           React.createElement('label', { className: 'ui-field__label' }, __('glTargetAmount', 'Target Amount (EUR)')),
-          React.createElement('input', {
+          React.createElement(window.MaerminComponents.NumberInput, {
             'data-testid': 'goal-target',
-            type: 'number',
             value: newGoal.targetAmount,
             onChange: function(e) { setNewGoal(Object.assign({}, newGoal, { targetAmount: parseFloat(e.target.value) || 0 })); },
             className: 'ui-input'
@@ -920,8 +919,7 @@ function GoalInvestingView(props) {
         ),
         !newGoal.link && React.createElement('div', null,
           React.createElement('label', { className: 'ui-field__label' }, __('glCurrentSaved', 'Current Saved')),
-          React.createElement('input', {
-            type: 'number',
+          React.createElement(window.MaerminComponents.NumberInput, {
             value: newGoal.currentAmount,
             onChange: function(e) { setNewGoal(Object.assign({}, newGoal, { currentAmount: parseFloat(e.target.value) || 0 })); },
             className: 'ui-input'
@@ -929,9 +927,9 @@ function GoalInvestingView(props) {
         ),
         GP && React.createElement('div', null,
           React.createElement('label', { className: 'ui-field__label' }, __('glReturn', 'Expected return (% a year)')),
-          React.createElement('input', {
+          React.createElement(window.MaerminComponents.NumberInput, {
             'data-testid': 'goal-return',
-            type: 'number', step: '0.5', min: '-10', max: '20',
+            step: '0.5', min: '-10', max: '20',
             value: newGoal.expectedReturn,
             onChange: function(e) { setNewGoal(Object.assign({}, newGoal, { expectedReturn: parseFloat(e.target.value) || 0 })); },
             className: 'ui-input'
@@ -948,8 +946,7 @@ function GoalInvestingView(props) {
         ),
         React.createElement('div', null,
           React.createElement('label', { className: 'ui-field__label' }, __('monthlyContribution', 'Monthly Contribution')),
-          React.createElement('input', {
-            type: 'number',
+          React.createElement(window.MaerminComponents.NumberInput, {
             value: newGoal.monthlyContribution,
             onChange: function(e) { setNewGoal(Object.assign({}, newGoal, { monthlyContribution: parseFloat(e.target.value) || 0 })); },
             className: 'ui-input'

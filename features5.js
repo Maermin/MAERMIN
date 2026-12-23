@@ -136,7 +136,7 @@ function NetWorthView({ portfolioStats, portfolio, prices, theme, formatPrice, g
     ? window.MaerminRecurring.summary(accounts.filter(a => window.MaerminRecurring.isRecurringLiability(a)))
     : null;
 
-  const inp = (field, props = {}) => React.createElement('input', {
+  const inp = (field, props = {}) => React.createElement(props.type === 'number' ? window.MaerminComponents.NumberInput : 'input', {
     value: form[field], onChange: e => setForm(p => ({ ...p, [field]: e.target.value })),
     className: 'ui-input',
     ...props

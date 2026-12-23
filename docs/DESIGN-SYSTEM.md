@@ -198,7 +198,8 @@ level becomes a segmented control or a select.
 ### Input / Select
 40 px (44 touch), `--surface-2` fill, 1 px `--control`, `--radius-sm`. Always a visible `<label>` (or `aria-label`
 when the context labels it, e.g. search). Error: `--loss` border + message below, linked with `aria-describedby`.
-Number fields commit on blur / Enter and show the number in the UI language (`3,2` in German), as today.
+Number fields show the number in the UI language (`3,2` in German). Use `NumberInput` (or `Input` with `type: 'number'`), never
+`<input type="number">`: there the browser's language decides, and a typed `1,5` can become 15.
 
 ### Badge / Chip
 `Badge`: status text (Sample data, Closed, Expected), `--radius-pill`, `--surface-2` + `--text-dim`, 12 px. `Chip`:

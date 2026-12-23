@@ -815,10 +815,35 @@ function Field(props, control) {
       : props.hint ? h('div', { className: 'ui-field__msg', id: msgId }, props.hint) : null);
 }
 
+// A number field that reads "1,5" and "1.5" alike. <input type="number"> leaves
+// that to the browser's language: in an English browser a typed "1,5" silently
+// becomes 15. onChange gets the plain number ("1.5", or '' while there is none)
+// in target.value; the text stays as typed until the field is left.
+function NumberInput(props) {
+  const U = window.MaerminUtils, lang = window.MaerminI18n.lang();
+  const [text, setText] = React.useState(() => U.numberText(props.value, lang));
+  const seen = React.useRef(props.value), typing = React.useRef(false);
+  let shown = text;
+  // A value that did not come from typing (reset, another booking) replaces the text.
+  if (seen.current !== props.value && !typing.current) { shown = U.numberText(props.value, lang); if (shown !== text) setText(shown); }
+  seen.current = props.value; typing.current = false;
+  const bad = shown.trim() !== '' && U.typedNumber(shown, lang) === '';
+  const rest = omit(props, ['type', 'value', 'min', 'max', 'step', 'onChange', 'onBlur']);
+  return h('input', Object.assign({ autoComplete: 'off', inputMode: Number(props.min) < 0 ? undefined : 'decimal' }, rest, {
+    type: 'text', value: shown, 'aria-invalid': props['aria-invalid'] || (bad ? 'true' : undefined),
+    onChange: (ev) => {
+      typing.current = true;
+      setText(ev.target.value);
+      if (props.onChange) props.onChange({ target: { value: U.typedNumber(ev.target.value, lang) } });
+    },
+    onBlur: (ev) => { if (!bad) setText(U.numberText(props.value, lang)); if (props.onBlur) props.onBlur(ev); }
+  }));
+}
+
 function Input(props) {
   const id = useFieldId(props.id);
   const rest = omit(props, ['label', 'hint', 'error', 'id', 'className', 'fieldClassName']);
-  return Field(Object.assign({}, props, { id }), (msgId) => h('input', Object.assign({ type: 'text' }, rest, {
+  return Field(Object.assign({}, props, { id }), (msgId) => h(props.type === 'number' ? NumberInput : 'input', Object.assign({ type: 'text' }, rest, {
     id, className: cx('ui-input', props.className), 'aria-invalid': props.error ? 'true' : undefined, 'aria-describedby': msgId
   })));
 }
@@ -838,7 +863,7 @@ function Mask(props) {
   return h('span', Object.assign(rest, { className: cx('ui-mask', 'is-masked', props.className), 'aria-label': __('uiHiddenAmount', 'Amount hidden') }), '••••••');
 }
 
-const Components = { toneOf, Button, IconButton, Card, Heading, Stat, Badge, Chip, ToneChip, PageTabs, tabScrollLeft, Segmented, Input, Select, Mask, Spinner };
+const Components = { toneOf, Button, IconButton, Card, Heading, Stat, Badge, Chip, ToneChip, PageTabs, tabScrollLeft, Segmented, Input, NumberInput, Select, Mask, Spinner };
 
 // ---- R1.3: Table, Modal / Sheet, EmptyState, Skeleton, ChartFrame ---------
 

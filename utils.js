@@ -256,6 +256,21 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return isFinite(n) ? n : NaN;
   }
 
+  // What a typed number means, as a plain string ("1234.5"), '' when it is none.
+  // Like parseDecimal, except that in English "1,234" is one thousand two
+  // hundred and thirty-four ("0,234" and "1,5" can only be decimals).
+  function typedNumber(text, lang) {
+    let s = String(text == null ? '' : text).trim().replace(/\s+/g, '');
+    if (lang !== 'de' && /^[+-]?[1-9]\d{0,2},\d{3}$/.test(s)) s = s.replace(',', '');
+    const n = parseDecimal(s);
+    return isFinite(n) ? String(n) : '';
+  }
+  // A stored number as an input shows it: the decimal mark of the language.
+  function numberText(value, lang) {
+    const s = value == null ? '' : String(value);
+    return lang === 'de' && /^[+-]?\d*\.\d+(e[+-]?\d+)?$/i.test(s) ? s.replace('.', ',') : s;
+  }
+
   // Today's date in the user's LOCAL timezone as YYYY-MM-DD. The widespread
   // `new Date().toISOString().split('T')[0]` returns the UTC date, which is
   // yesterday for European users between midnight and 1-2 AM.
@@ -434,6 +449,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     emptyNote,
     safeParse,
     parseDecimal,
+    typedNumber,
+    numberText,
     todayISO,
     safeUrl,
     parseTimestamp,

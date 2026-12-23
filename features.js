@@ -113,8 +113,8 @@ function WatchlistView({ prices, priceHistory, theme, t, addToast, onCharts }) {
           React.createElement('option', { value: 'stocks' }, __('stocks', 'Stocks')),
           React.createElement('option', { value: 'skins'  }, 'CS2')
         ),
-        React.createElement('input', {
-          type: 'number', value: newTarget, className: 'ui-input',
+        React.createElement(window.MaerminComponents.NumberInput, {
+          value: newTarget, className: 'ui-input',
           onChange: e => setNewTarget(e.target.value),
           placeholder: __('wlTargetPh', 'Target price (opt.)'), 'aria-label': __('wlTargetPh', 'Target price (opt.)')
         }),

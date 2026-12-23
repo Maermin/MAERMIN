@@ -291,8 +291,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         e('td', { className: c.available ? 'is-strong' : 'ui-muted' }, c.available ? I18N().pct(c.valuePct, 1) : '-'),
         e('td', null,
           e('span', { className: 'ui-unit-input' },
-            e('input', {
-              type: 'number', min: 1, max: 1000, value: settings[f.key], className: ['ui-input', 'ui-input--sm', 'ui-input--num'].join(' '), 'aria-label': __('rmLimitAria', 'Limit for {rule} (%)', { rule: c.label }),
+            e(window.MaerminComponents.NumberInput, {
+              min: 1, max: 1000, value: settings[f.key], className: ['ui-input', 'ui-input--sm', 'ui-input--num'].join(' '), 'aria-label': __('rmLimitAria', 'Limit for {rule} (%)', { rule: c.label }),
               onChange: function (ev) { commit(f.key, ev.target.value); }
             }),
             e('span', { 'aria-hidden': 'true' }, '%'))),
@@ -314,8 +314,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       action: e('div', { className: ['ui-panel-tools', 'ui-panel-tools--flush'].join(' ') },
         e('label', { className: 'ui-unit-input' },
           e('span', null, __('rmCooldown', 'Cooldown')),
-          e('input', {
-            type: 'number', min: 1, max: 168, value: settings.cooldownHours, className: ['ui-input', 'ui-input--sm', 'ui-input--num'].join(' '), 'aria-label': __('rmCooldownAria', 'Cooldown in hours'),
+          e(window.MaerminComponents.NumberInput, {
+            min: 1, max: 168, value: settings.cooldownHours, className: ['ui-input', 'ui-input--sm', 'ui-input--num'].join(' '), 'aria-label': __('rmCooldownAria', 'Cooldown in hours'),
             onChange: function (ev) { commit('cooldownHours', ev.target.value); }
           }),
           e('span', { 'aria-hidden': 'true' }, 'h')),
