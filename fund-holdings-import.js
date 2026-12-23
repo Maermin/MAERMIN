@@ -105,6 +105,10 @@
   // ---- ZIP / XLSX -----------------------------------------------------------------
   function u16(b, o) { return b[o] | (b[o + 1] << 8); }
   function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 16777216; }
+  // Limits: a small archive can unpack to gigabytes, and a row number of
+  // 999,999,999 makes an equally long list. Real holdings files stay far below.
+  var MAX_FILE = 30e6, MAX_UNPACKED = 80e6, MAX_ROWS = 200000, MAX_COLS = 1000;
+  function tooLarge() { return new Error('too-large'); }
   function unzip(bytes, inflateRaw) {
     var b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     var eocd = -1;
@@ -122,7 +126,7 @@
       if (u32(b, o) !== 0x04034b50) return Promise.reject(new Error('bad-zip'));
       var start = o + 30 + u16(b, o + 26) + u16(b, o + 28), data = b.subarray(start, start + entry.csize);
       if (entry.method === 0) return Promise.resolve(data);
-      if (entry.method === 8 && typeof inflateRaw === 'function') return Promise.resolve(inflateRaw(data));
+      if (entry.method === 8 && typeof inflateRaw === 'function') return Promise.resolve(inflateRaw(data, MAX_UNPACKED)).then(function (u) { if (u.length > MAX_UNPACKED) throw tooLarge(); return u; });
       return Promise.reject(new Error('zip-method'));
     }
     return Promise.resolve({ names: entries.map(function (x) { return x.name; }), get: function (name) {
@@ -142,6 +146,7 @@
     while ((rm = rowRx.exec(xml))) {
       var rAttr = /\br="(\d+)"/.exec(rm[1]), r = rAttr ? parseInt(rAttr[1], 10) - 1 : auto;
       auto = r + 1;
+      if (r >= MAX_ROWS) throw tooLarge();
       var row = [], cRx = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, cm, col = 0;
       while ((cm = cRx.exec(rm[2]))) {
         var attrs = cm[1], inner = cm[2] || '';
@@ -151,7 +156,7 @@
         if (type === 's') val = v ? (shared[parseInt(v[1], 10)] || '') : '';
         else if (type === 'inlineStr') val = textOf(inner);
         else if (v) val = type === 'n' ? (isFinite(parseFloat(v[1])) ? parseFloat(v[1]) : decodeXml(v[1])) : decodeXml(v[1]);
-        row[col] = val;
+        if (col < MAX_COLS) row[col] = val;
         col++;
       }
       rows[r] = row;
@@ -183,22 +188,38 @@
         var d = /<(?:ss:)?Data\b([^>]*)>([\s\S]*?)<\/(?:ss:)?Data>/.exec(cm[2] || '');
         var val = d ? decodeXml(d[2].replace(/<[^>]+>/g, '')) : '';
         if (d && /Type="Number"/.test(d[1]) && isFinite(parseFloat(val))) val = parseFloat(val);
-        row[col] = val;
+        if (col < MAX_COLS) row[col] = val;
         col++;
       }
       rows.push(row);
     }
     return rows;
   }
-  function browserInflate(data) {
+  // Stops as soon as the limit is passed, before the rest is in memory.
+  function browserInflate(data, max) {
     var DS = typeof DecompressionStream !== 'undefined' ? DecompressionStream : null;
     if (!DS) return Promise.reject(new Error('no-inflate'));
-    return new Response(new Blob([data]).stream().pipeThrough(new DS('deflate-raw'))).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+    var reader = new Blob([data]).stream().pipeThrough(new DS('deflate-raw')).getReader(), chunks = [], size = 0;
+    function next() {
+      return reader.read().then(function (r) {
+        if (r.done) {
+          var out = new Uint8Array(size), at = 0;
+          chunks.forEach(function (c) { out.set(c, at); at += c.length; });
+          return out;
+        }
+        size += r.value.length;
+        if (size > max) return reader.cancel().then(function () { throw tooLarge(); });
+        chunks.push(r.value);
+        return next();
+      });
+    }
+    return next();
   }
   function readTable(fileName, bytes, opts) {
     opts = opts || {};
     var b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     var inflate = opts.inflateRaw || browserInflate;
+    if (b.length > MAX_FILE) return Promise.reject(tooLarge());
     if (b.length > 3 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) return readXlsx(b, inflate);
     if (b.length > 7 && b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0) return Promise.reject(new Error('old-xls'));
     var text = decodeText(b);

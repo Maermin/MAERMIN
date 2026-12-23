@@ -131,7 +131,7 @@ const CSP = [
   "style-src 'self'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https://community.akamai.steamstatic.com https://s.yimg.com https://coin-images.coingecko.com https://assets.coingecko.com",
-  "connect-src 'self' https://api.exchangerate-api.com https://open.er-api.com https://*.workers.dev https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/",
+  "connect-src 'self' https://open.er-api.com https://*.workers.dev https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "base-uri 'self'",

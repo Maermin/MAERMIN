@@ -146,6 +146,19 @@ const xtrackers = [
     ok('different spellings of the same company meet (Novo Nordisk, ASML)', rr.overlapPairs.length === 1 && rr.overlapPairs[0].shared.length === 2 && near(rr.overlapPairs[0].overlap, 0.9), JSON.stringify(rr.overlapPairs)); }
   { const rr = LT.analyze([{ symbol: 'IWDA.AS', name: 'w', cls: 'stocks', valueEUR: 1 }, { symbol: 'NVDA', name: 'NVIDIA Corp.', cls: 'stocks', valueEUR: 1 }], { IWDA: files.IWDA }, {});
     ok('a security also held directly keeps the direct name', rr.effectiveExposure.filter((x) => x.key === 'NVDA')[0].name === 'NVIDIA Corp.'); }
+  // ---- limits: a tiny archive must not unpack to hundreds of MB ----
+  { const z = require('zlib');
+    const zip = (xml) => { const n = Buffer.from('xl/worksheets/sheet1.xml'), c = z.deflateRawSync(xml, { level: 9 }), h = Buffer.alloc(30), e = Buffer.alloc(46), end = Buffer.alloc(22);
+      h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(8, 8); h.writeUInt32LE(c.length, 18); h.writeUInt16LE(n.length, 26);
+      e.writeUInt32LE(0x02014b50, 0); e.writeUInt16LE(8, 10); e.writeUInt32LE(c.length, 20); e.writeUInt16LE(n.length, 28);
+      end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 10); end.writeUInt32LE(e.length + n.length, 12); end.writeUInt32LE(30 + n.length + c.length, 16);
+      return new Uint8Array(Buffer.concat([h, n, c, e, n, end])); };
+    const read = (xml) => FF.readTable('a.xlsx', zip(xml)).then((x) => x, (x) => x.message);
+    const row = '<row r="1"><c r="A1"><v>1</v></c></row>';
+    const small = await read(Buffer.from(row));
+    ok('a small file is read with the browser\'s own unpacker', Array.isArray(small) && small[0][0] === 1, small);
+    ok('a file that unpacks to 100 MB is refused', (await read(Buffer.concat([Buffer.from(row), Buffer.alloc(100e6, 32)]))) === 'too-large');
+    ok('a row number of 999,999,999 is refused', (await read(Buffer.from('<row r="999999999"><c r="A1"><v>1</v></c></row>'))) === 'too-large'); }
   const csv = FF.exportCsv(r);
   ok('CSV export: header + one line per security, quoted names', /^Security,Key,Effective weight %/.test(csv) && csv.trim().split('\r\n').length === r.effectiveExposure.length + 1 && /NESTLE SA/.test(csv));
   const csvText = FF.exportCsv({ effectiveExposure: [{ name: '=1+1', key: '@K', effectiveWeight: 0.5, directWeight: 0.5, fundedWeight: 0, valueEUR: -3, via: [{ fund: '-F' }] }] }).split('\r\n')[1];

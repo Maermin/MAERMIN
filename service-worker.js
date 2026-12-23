@@ -31,7 +31,6 @@ var CDN_HOSTS = ['unpkg.com', 'cdnjs.cloudflare.com'];
 // Volatile data hosts — must always hit the network, never serve stale prices.
 var BYPASS_HOST_PATTERNS = [
   /(^|\.)coingecko\.com$/i,
-  /(^|\.)exchangerate-api\.com$/i,
   /(^|\.)er-api\.com$/i,
   /(^|\.)workers\.dev$/i
 ];
