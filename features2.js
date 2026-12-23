@@ -646,7 +646,6 @@ const BROKER_LOGOS = {
   binance:      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#f0b90b"/><text x="50" y="63" font-size="34" font-weight="900" font-family="Arial,sans-serif" fill="#111" text-anchor="middle">BNB</text></svg>`,
   kraken:       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#5741d9"/><text x="50" y="63" font-size="34" font-weight="900" font-family="Arial,sans-serif" fill="white" text-anchor="middle">KRK</text></svg>`,
   generic:      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#334155"/><text x="50" y="65" font-size="42" font-family="Arial,sans-serif" fill="#94a3b8" text-anchor="middle">CSV</text></svg>`,
-  pdf:          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#b91c1c"/><text x="50" y="64" font-size="40" font-weight="900" font-family="Arial,sans-serif" fill="white" text-anchor="middle">PDF</text></svg>`,
 };
 
 function svgToDataUri(svg) {
@@ -661,7 +660,7 @@ function BrokerLogo({ brokerId, name, size = 36 }) {
     // the name, so tiles without a logo are told apart; text in the theme colour
     // (violet on violet was 3.27:1 on the light theme).
     const words = String(name || '?').trim().split(/\s+/);
-    const initials = (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
+    const initials = brokerId === 'pdf' ? 'PDF' : (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
     const hue = FALLBACK_TINTS[[...String(name || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % FALLBACK_TINTS.length];
     return React.createElement('div', {
       'aria-hidden': 'true',
