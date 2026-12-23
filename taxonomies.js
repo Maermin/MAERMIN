@@ -339,9 +339,9 @@
     var btn = function (label, onClick, extra) {
       return e('button', Object.assign({ type: 'button', onClick: onClick, className: BTN }, extra || {}), e('span', { className: 'ui-btn__label' }, label));
     };
-    var iconBtn = function (label, aria, onClick, testid) {
+    var iconBtn = function (icon, aria, onClick, testid) {
       return e('button', { type: 'button', 'aria-label': aria, title: aria, 'data-testid': testid, onClick: onClick,
-        className: ['ui-icon-btn', 'ui-icon-btn--sm'].join(' ') }, e('span', { 'aria-hidden': 'true' }, label));
+        className: ['ui-icon-btn', 'ui-icon-btn--sm'].join(' ') }, window.MaerminIcon(icon, { size: 16 }));
     };
     var SELECT = ['ui-input', 'ui-input--sm', 'ui-select', 'ui-tx-sel'].join(' ');
     var card = function (testid, title, sub, body, right) {
@@ -433,9 +433,9 @@
         e('td', null, r.depth === 0 ? targetInput(r) : ''),
         e('td', null, actionOf(r)),
         e('td', { className: 'ui-tx-acts' },
-          iconBtn('+', __('txAddChild', 'Add a node under {name}', { name: r.name }), function () { var n = prompt1(__('txNodePrompt', 'Name of the new node'), ''); if (n) update(addNode(tax, r.id, n)); }, 'tx-add-' + r.id),
-          iconBtn('✎', __('txRenameNode', 'Rename {name}', { name: r.name }), function () { var n = prompt1(__('txRenamePrompt', 'New name'), r.name); if (n) update(renameNode(tax, r.id, n)); }),
-          iconBtn('×', __('txRemoveNode', 'Remove {name}', { name: r.name }), function () { ask(__('txRemoveNodeTitle', 'Remove "{name}" and everything below it?', { name: r.name }), function () { update(removeNode(tax, r.id)); }); }, 'tx-remove-' + r.id)));
+          iconBtn('plus', __('txAddChild', 'Add a node under {name}', { name: r.name }), function () { var n = prompt1(__('txNodePrompt', 'Name of the new node'), ''); if (n) update(addNode(tax, r.id, n)); }, 'tx-add-' + r.id),
+          iconBtn('edit', __('txRenameNode', 'Rename {name}', { name: r.name }), function () { var n = prompt1(__('txRenamePrompt', 'New name'), r.name); if (n) update(renameNode(tax, r.id, n)); }),
+          iconBtn('close', __('txRemoveNode', 'Remove {name}', { name: r.name }), function () { ask(__('txRemoveNodeTitle', 'Remove "{name}" and everything below it?', { name: r.name }), function () { update(removeNode(tax, r.id)); }); }, 'tx-remove-' + r.id)));
     });
     treeRows.push(e('tr', { key: '__un', 'data-node': 'unassigned', 'data-v': al.unassigned.value, className: 'is-off' },
       e('th', { scope: 'row', className: ['is-left', 'ui-tx-node', 'is-dim'].join(' ') }, __('txUnassigned', 'Not assigned')),

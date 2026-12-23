@@ -297,7 +297,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-onboarding', className: 'ui-modal' },
         h('header', { className: 'ui-modal__head' },
           h('h2', { id: 'dlg-onboarding', className: 'ui-modal__title' }, __('obTitle', 'Set up your data sources')),
-          h('button', { type: 'button', onClick: onClose, 'aria-label': __('close', 'Close'), title: __('close', 'Close'), className: ['ui-icon-btn', 'ui-icon-btn--sm'].join(' ') }, h('span', { 'aria-hidden': 'true' }, '×'))
+          h('button', { type: 'button', onClick: onClose, 'aria-label': __('close', 'Close'), title: __('close', 'Close'), className: ['ui-icon-btn', 'ui-icon-btn--sm'].join(' ') }, window.MaerminIcon('close', { size: 16 }))
         ),
         h('div', { className: 'ui-modal__body' }, body)
       )

@@ -241,7 +241,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         return e('div', { key: i, className: 'ui-actions' },
           e('input', { type: 'text', value: r.symbol, placeholder: __('symbol', 'Symbol'), 'aria-label': __('symbol', 'Symbol') + ' ' + (i + 1), onChange: function (ev) { setRow(i, 'symbol', ev.target.value); }, className: [INPUT, 'ui-bt-sym'].join(' ') }),
           e('input', { type: 'text', value: r.weight, placeholder: __('btWeightPct', 'Weight %'), 'aria-label': __('btWeightPct', 'Weight %') + ' ' + (i + 1), onChange: function (ev) { setRow(i, 'weight', ev.target.value); }, className: [INPUT, 'ui-input--num'].join(' ') }),
-          rows.length > 1 ? e(UIC.IconButton, { size: 'sm', label: __('btRemoveAsset', 'Remove asset {n}', { n: i + 1 }), onClick: function () { removeRow(i); }, icon: e('span', { 'aria-hidden': 'true' }, '×') }) : null);
+          rows.length > 1 ? e(UIC.IconButton, { size: 'sm', label: __('btRemoveAsset', 'Remove asset {n}', { n: i + 1 }), onClick: function () { removeRow(i); }, icon: 'close' }) : null);
       }),
       e('div', { className: 'ui-actions' },
         e(UIC.Button, { size: 'sm', variant: 'quiet', onClick: addRow }, __('btAddAsset', '+ asset')),

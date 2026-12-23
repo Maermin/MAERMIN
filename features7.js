@@ -259,8 +259,8 @@ function NewsFeedView({ portfolio, transactions, apiKeys, theme, formatPrice }) 
   return React.createElement('div', { className: 'ui-view', 'data-testid': 'news-view' },
     React.createElement('div', { className: 'ui-view__bar' },
       React.createElement('p', { className: 'ui-view__lead' }, __('newsSubtitle', 'Latest news for your held positions'), ' ', window.MaerminDemoFixtures && window.MaerminDemoFixtures.badge(React, theme, workerBase)),
-      React.createElement(UIC.Button, { onClick: fetchNews, disabled: !hasWorker, loading, title: hasWorker ? undefined : __('newsNeedWorker', 'Add a Worker URL in API Settings to load news.') },
-        loading ? __('loadingDots', '◎ Loading...') : __('refreshBtn', '↻ Refresh'))),
+      React.createElement(UIC.Button, { onClick: fetchNews, disabled: !hasWorker, loading, icon: 'refresh', title: hasWorker ? undefined : __('newsNeedWorker', 'Add a Worker URL in API Settings to load news.') },
+        loading ? __('loadingDots', 'Loading...') : __('refreshBtn', 'Refresh'))),
 
     // No worker warning
     !hasWorker && window.MaerminUtils.emptyState({

@@ -278,7 +278,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           'aria-label': (t.tagsRemoveSymbol || 'Remove') + ' ' + s,
           onClick: function () { mutate(unassign(st, tag.name, s)); },
           className: 'ui-tag-sym'
-        }, s, e('span', { 'aria-hidden': 'true' }, '×'));
+        }, s, window.MaerminIcon('close', { size: 16 }));
       });
 
       var addSelect = untagged.length ? e('select', {

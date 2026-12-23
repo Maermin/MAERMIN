@@ -245,7 +245,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         var UIC = window.MaerminComponents;
         function iconBtn(label, dir, id, disabled) {
           return e(UIC.IconButton, { 'data-dash-move': dir, 'data-dash-id': id, disabled: disabled, label: label,
-            onClick: function () { moveBy(id, dir); } }, dir === 'up' ? '↑' : '↓');
+            icon: dir === 'up' ? 'arrow-up' : 'arrow-down', onClick: function () { moveBy(id, dir); } });
         }
 
         var rows = order.map(function (id, k) {

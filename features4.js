@@ -152,7 +152,7 @@ function PortfolioManagerView({ portfolios, activePortfolioId, transactions, pri
         return React.createElement('div', { key: ALL, 'data-pf-card': ALL, className: ['ui-card', 'ui-pf-card', 'is-all', on ? 'is-active' : ''].join(' ').trim(),
           onClick: (e) => { if (e.target.tagName !== 'BUTTON') setActivePortfolioId(ALL); } },
           React.createElement('button', { type: 'button', 'data-pf-switch': ALL, className: 'ui-pf-card__name', onClick: () => setActivePortfolioId(ALL), 'aria-pressed': on },
-            '◈ ' + __('allPortfolios', 'All Portfolios')),
+            __('allPortfolios', 'All Portfolios')),
           React.createElement('p', { className: 'ui-pf-card__hint' }, __('pfAllHint', 'Read-only: all {n} portfolios combined. New bookings go into a portfolio.', { n: portfolioStats.length })),
           React.createElement('div', { className: ['ui-pf-card__value', 'num'].join(' ') }, money(value)),
           React.createElement('div', { className: 'ui-pf-card__meta' }, `${__('invested', 'Invested')}: ${money(invested)}`));
@@ -189,12 +189,12 @@ function PortfolioManagerView({ portfolios, activePortfolioId, transactions, pri
                 }, p.name),
             React.createElement('span', { className: 'ui-pf-card__tools' },
               React.createElement(UIC.IconButton, {
-                size: 'sm', icon: React.createElement('span', { 'aria-hidden': 'true' }, '✎'),
+                size: 'sm', icon: 'edit',
                 onClick: e => { e.stopPropagation(); setEditId(p.id); setEditName(p.name); },
                 label: ((t && t.pfRenameAria) || 'Rename portfolio {name}').replace('{name}', p.name)
               }),
               p.id !== 'default' && React.createElement(UIC.IconButton, {
-                size: 'sm', className: 'is-danger', icon: React.createElement('span', { 'aria-hidden': 'true' }, '×'),
+                size: 'sm', className: 'is-danger', icon: 'close',
                 onClick: e => {
                   e.stopPropagation();
                   const tt = t || {};

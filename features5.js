@@ -336,7 +336,7 @@ function NetWorthView({ portfolioStats, portfolio, prices, theme, formatPrice, g
                 }),
                 'aria-label': (t.nwRemoveAria || 'Remove account {name}').replace('{name}', acc.name),
                 type: 'button', className: ['ui-icon-btn', 'ui-icon-btn--sm'].join(' ')
-              }, React.createElement('span', { 'aria-hidden': 'true' }, '×'))
+              }, window.MaerminIcon('close', { size: 16 }))
             )
           );
         })

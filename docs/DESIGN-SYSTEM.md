@@ -97,7 +97,7 @@ the decimals of the hero figure are set at 0.5 em in `--text-dim` (`178,556`**`.
 
 | Group | Tokens |
 |---|---|
-| Space | `--space-1` 4 · `--space-2` 8 · `--space-3` 12 · `--space-4` 16 · `--space-5` 20 · `--space-6` 24 · `--space-7` 32 · `--space-8` 48 |
+| Space | `--space-1` 4 · `--space-2` 8 · `--space-3` 12 · `--space-4` 16 · `--space-5` 20 · `--space-6` 24 · `--space-7` 32 · `--space-8` 48. Between cards `--gap-cards` (24, phones 16), inside a group (tiles, forms) `--space-4` |
 | Control height | `--control-sm` 32 (pointer only) · `--control-md` 40 · `--control-lg` 44 (every control on touch: `@media (pointer: coarse)`) |
 | Row height | `--row-dense` 40 · `--row` 56 (lists with two lines) |
 | Radius | `--radius-xs` 6 (chips, tiles) · `--radius-sm` 8 (inputs, small buttons) · `--radius` 12 (cards, buttons) · `--radius-lg` 22 (phone dock, sheets) · `--radius-pill` 999 |
@@ -162,6 +162,8 @@ contrast: 3 px).
 | A11y | native `<button type="button">`; never a `div` |
 
 ### IconButton
+`icon` is a name from `icons.js` (`close`, `edit`, `more`, `arrow-up` …) or an element; Button takes the same. No text
+characters as icons; ▲ and ▼ stay as gain / loss marks, ✓ and ! as status marks in front of a word.
 Square `md`/`lg`; **requires** `label` (→ `aria-label` and a tooltip after 600 ms). `aria-pressed` when it toggles
 (privacy mode). Replaces every glyph button (✎ × ↻ ★ ◈ …).
 
@@ -213,7 +215,8 @@ Bottom-right on desktop, under the top bar on phones (as today, M-6). Kinds: suc
 text, never colour alone); `role="status"` (error: `alert`); 5 s, pause on hover/focus, optional one action (Undo).
 
 ### EmptyState
-Title + one sentence + optional one action (as cleanup O-4). Kinds: `empty`, `needs-worker` (action: open API
+One sentence + one main action, or the choices themselves as children (Research and Charts: your symbols). A title only when
+it says more than the page title. Kinds: `empty`, `needs-worker` (action: open API
 Settings), `error` (action: retry), `loading` (`role="status"`). Never a lone icon or spinner.
 
 ### Skeleton
@@ -315,6 +318,8 @@ Check new copy with the `design:ux-copy` skill. Every string goes through `__()`
 - **Tile rows** fill their row: six tiles are 3 + 3, seven or eight are rows of four.
 - **Page title**: the page header is the only title; a view does not repeat its name. On phones it may take two lines.
 - **Month calendar**: below 900 px the days show dots and the entries follow as a list.
+- **Long lists** show 50 rows and "Show 50 more" with "50 of 368 shown"; search, filters, counts and group totals cover
+  every row, and a new search starts at 50 again.
 - **List–detail pattern**: list grouped by period on the left, detail panel on the right (desktop); on phones the
   detail opens as a sheet.
 - **Simple vs Advanced**: Simple hides advanced page tabs and advanced figures in answer tiles; the rail and dock never

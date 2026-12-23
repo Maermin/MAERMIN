@@ -304,6 +304,7 @@
         kind === 'loading' ? e('span', { className: 'ui-spinner', 'aria-hidden': 'true' }) : null,
         kind === 'error' ? e('span', { className: 'mx-empty-mark', 'aria-hidden': 'true' }, '!') : null,
         props.text) : null,
+      props.children || null, // choices that belong to the sentence (e.g. your symbols)
       props.action ? e('button', btnProps('secondary', { onClick: props.action.onClick }), props.action.label) : null,
       // several next steps: [{ label, onClick, variant, props }] (props: test hooks etc.)
       props.actions && props.actions.length ? e('div', { className: 'mx-empty-actions' }, props.actions.filter(Boolean).map(function (a, i) {

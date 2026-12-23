@@ -507,7 +507,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
                     if (window.MaerminTrash) window.MaerminTrash.trashed('realAsset', a.name, a);
                   });
                 },
-                label: (t.raRemoveAria || 'Remove {name}').replace('{name}', a.name), icon: e('span', { 'aria-hidden': 'true' }, '×') })));
+                label: (t.raRemoveAria || 'Remove {name}').replace('{name}', a.name), icon: 'close' })));
         });
 
         var tpl = form.template ? API.TEMPLATES.filter(function (tp) { return tp.id === form.template; })[0] : null;

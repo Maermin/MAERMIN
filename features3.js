@@ -410,7 +410,7 @@ function CS2SkinPicker({ workerUrl, theme, onSelect, selectedName }) {
       React.createElement('div', { className: 'ui-picker__head' },
         React.createElement('span', null, __('ssResults', '{n} {n:result|results} — click to select', { n: results.length })),
         React.createElement('button', { type: 'button', onClick: () => setOpen(false), 'aria-label': __('close', 'Close'), className: ['ui-icon-btn', 'ui-icon-btn--sm'].join(' ') },
-          React.createElement('span', { 'aria-hidden': 'true' }, '×'))
+          window.MaerminIcon('close', { size: 16 }))
       ),
 
       // Grid of skins
@@ -649,7 +649,7 @@ function SymbolPicker({ category, workerUrl, theme, onSelect, selectedSymbol, se
         type: 'button', onClick: clear,
         title: __('clearSelection', 'Clear selection'), 'aria-label': __('clearSelection', 'Clear selection'),
         className: ['ui-icon-btn', 'ui-icon-btn--md'].join(' ')
-      }, React.createElement('span', { 'aria-hidden': 'true' }, '×'))
+      }, window.MaerminIcon('close', { size: 16 }))
     ),
 
     // ── Typed, not picked: say what will be saved ─────────────────────────
@@ -682,7 +682,7 @@ function SymbolPicker({ category, workerUrl, theme, onSelect, selectedSymbol, se
       React.createElement('div', { className: 'ui-picker__head' },
         React.createElement('span', null, __('spkResults', '{n} {n:result|results} · click to select', { n: results.length })),
         React.createElement('button', { type: 'button', onClick: () => setOpen(false), 'aria-label': __('close', 'Close'), className: ['ui-icon-btn', 'ui-icon-btn--sm'].join(' ') },
-          React.createElement('span', { 'aria-hidden': 'true' }, '×'))
+          window.MaerminIcon('close', { size: 16 }))
       ),
 
       // Results list
