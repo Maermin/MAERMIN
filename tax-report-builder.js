@@ -90,7 +90,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   // gives the realised premium per contract: a closed contract is realised on
   // its last trade, one still open at expiry on the expiry day (expired
   // worthless; an exercise is booked by the user as a closing trade).
-  function optionDisposals(transactions, year, rate, todayISO) {
+  function optionDisposals(transactions, year, rate, fxAt) {
     var OE = optionsApi();
     if (!OE || !OE.buildOptionPositions) return [];
     var rows = (transactions || []).filter(function (tx) { return tx && tx.category === 'options'; });
@@ -103,9 +103,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (d < e.first) e.first = d;
       if (d > e.last) e.last = d;
     });
-    var today = todayISO || (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
+    var today = (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
     var out = [];
-    OE.buildOptionPositions(rows, { exchangeRate: rate }).forEach(function (pos) {
+    OE.buildOptionPositions(rows, { exchangeRate: rate, fxAt: fxAt }).forEach(function (pos) {
       var span = dates[pos.symbol] || {};
       var date = pos.side === 'closed' ? span.last : (pos.expiry && pos.expiry < today ? pos.expiry : null);
       if (!date) return; // still open: nothing realised yet
@@ -178,7 +178,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         });
       });
     });
-    disposals = disposals.concat(optionDisposals(transactions, year, rate));
+    disposals = disposals.concat(optionDisposals(transactions, year, rate, fxAt));
     disposals.sort(function (a, b) { return a.disposalDate < b.disposalDate ? -1 : (a.disposalDate > b.disposalDate ? 1 : 0); });
     return disposals;
   }
