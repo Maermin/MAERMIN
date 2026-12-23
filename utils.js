@@ -301,6 +301,30 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }), Promise.resolve());
   }
 
+  // Several modules ask the Worker for the same thing at the start (the ticker
+  // logos, the dividend data and the market caps all read `fundamentals`).
+  // Callers of one URL within a few seconds share one request; each gets its own
+  // copy of the answer. A failed request is not kept. opts.timeoutMs limits how
+  // long THIS caller waits; the request goes on for the others.
+  const SHARED_MS = 10000;
+  const _shared = {};
+  function sharedFetch(url, opts) {
+    const o = opts || {}, now = Date.now(), hit = _shared[url];
+    const mine = (p) => {
+      const own = p.then((r) => (r && r.clone ? r.clone() : r));
+      if (!o.timeoutMs) return own;
+      let timer;
+      return Promise.race([own, new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), o.timeoutMs); })])
+        .finally(() => clearTimeout(timer));
+    };
+    if (hit && now - hit.at < SHARED_MS) return mine(hit.p);
+    const p = Promise.resolve((o.fetch || fetch)(url));
+    const entry = _shared[url] = { at: now, p };
+    const drop = () => { if (_shared[url] === entry) delete _shared[url]; };
+    p.then((r) => { if (!r || !r.ok) drop(); else setTimeout(drop, SHARED_MS); }, drop);
+    return mine(p);
+  }
+
   // One place that names a transaction type for display. Views used
   // `type === 'buy' ? 'Buy' : 'Sell'`, so a dividend or an interest booking
   // read "SELL". tone: 'in' (money into an asset), 'out' (disposal),
@@ -405,7 +429,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     todayISO,
     safeUrl,
     parseTimestamp,
-    loadScripts,
+    loadScripts, sharedFetch,
   };
 
   if (typeof window !== 'undefined') {

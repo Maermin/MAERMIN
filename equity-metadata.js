@@ -146,7 +146,8 @@
     var NL = typeof window !== 'undefined' && window.MaerminCloseHistory && window.MaerminCloseHistory.noListing;
     if (NL && NL.has(sym)) return Promise.resolve(null); // no Yahoo listing (AUDIT BUG-036)
     var url = base + '?action=profile&symbol=' + encodeURIComponent(sym);
-    return fetch(url)
+    var U = typeof window !== 'undefined' && window.MaerminUtils;
+    return (U && U.sharedFetch ? U.sharedFetch(url) : fetch(url))
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (data) {
         if (!data || data.error || (!data.sector && !data.country)) return null;

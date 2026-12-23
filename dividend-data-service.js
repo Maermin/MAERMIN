@@ -144,6 +144,15 @@ var DividendDataService = {
   // data (cache → DB), so it covers any payer warmed by prefetchPortfolio.
   // opts: { months, now } (now injectable for tests). Returns sorted rows:
   //   { symbol, date(ISO), perShare, shares, amount, currency, frequency }
+  // `date` (UTC) moved by n months; the day is kept where the month has it, else
+  // the month's last day (31 Jan → 28 Feb → 31 Mar: always step from the start).
+  addMonthsUTC: function (date, n) {
+    var d = new Date(date), day = d.getUTCDate();
+    d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n);
+    d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+    return d;
+  },
+
   buildPaymentSchedule: function(portfolio, opts) {
     opts = opts || {};
     var self = this;
@@ -182,19 +191,15 @@ var DividendDataService = {
       // the ex-date) so a payout whose ex just passed but whose pay date is still
       // upcoming is NOT skipped to the next period.
       var pay = new Date(anchor); pay.setUTCDate(pay.getUTCDate() + 14);
-      while (pay.getTime() < now.getTime()) pay.setUTCMonth(pay.getUTCMonth() + monthsPerPay);
+      var step = 0, payAt = function (k) { return self.addMonthsUTC(pay, k * monthsPerPay); };
+      while (payAt(step).getTime() < now.getTime()) step++;
 
       // Walk BACK from the next upcoming pay to the earliest payout still inside
       // the trailing window, so already-received payments this year are included
       // (and the yearly total reconciles). Each row is flagged past vs upcoming.
-      var first = new Date(pay);
-      while (true) {
-        var prev = new Date(first); prev.setUTCMonth(prev.getUTCMonth() - monthsPerPay);
-        if (prev.getTime() < start.getTime()) break;
-        first = prev;
-      }
+      while (payAt(step - 1).getTime() >= start.getTime()) step--;
 
-      for (var pd = new Date(first); pd.getTime() <= horizon.getTime(); pd.setUTCMonth(pd.getUTCMonth() + monthsPerPay)) {
+      for (var pd = payAt(step); pd.getTime() <= horizon.getTime(); pd = payAt(++step)) {
         var exd = new Date(pd); exd.setUTCDate(exd.getUTCDate() - 14); // inverse of the ~14-day pay lag
         out.push({
           symbol: sym, date: pd.toISOString().split('T')[0],
@@ -267,7 +272,8 @@ var DividendDataService = {
     var NL = typeof window !== 'undefined' && window.MaerminCloseHistory && window.MaerminCloseHistory.noListing;
     if (NL && NL.has(sym)) return Promise.resolve(null); // no Yahoo listing (AUDIT BUG-036)
     var url = base + '?action=fundamentals&symbol=' + encodeURIComponent(sym);
-    return fetch(url)
+    var U = typeof window !== 'undefined' && window.MaerminUtils;
+    return (U && U.sharedFetch ? U.sharedFetch(url) : fetch(url))
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (d) {
         if (!d || d.error || !(d.dividendRate > 0)) return null;
