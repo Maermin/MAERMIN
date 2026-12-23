@@ -115,7 +115,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           underlying: String(tx.underlying).trim().toUpperCase(),
           optionType: tx.optionType === 'put' ? 'put' : 'call',
           strike: num(tx.strike),
-          strikeCurrency: tx.currency === 'USD' ? 'USD' : 'EUR',
+          strikeCurrency: tx.currency || 'EUR',
           expiry: String(tx.expiry).slice(0, 10),
           contractSize: num(tx.contractSize) || DEFAULT_CONTRACT_SIZE,
           netContracts: 0,
