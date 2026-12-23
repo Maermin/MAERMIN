@@ -290,7 +290,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
   // (audit 2026-10-24 BUG-9).
   const buildSeqRef  = useRef(0);
 
-  const usdToEur      = exchangeRate || 0.91;
+  const usdToEur      = exchangeRate || null; // no rate: USD histories stay flat
   const workerUrl     = (apiKeys?.cs2Worker || '').trim();
   const hasWorker     = workerUrl.length > 5;
   const currentPeriod = PERIODS.find(p => p.id === period) || PERIODS[3];
@@ -430,7 +430,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
       const skinIndex = (hasWorker && SKP && skinPositions.length) ? await SKP.load(workerUrl) : null;
       skinPositions.forEach(pos => {
         const hist = skinIndex ? SKP.history(skinIndex, pos.symOrig) : [];
-        if (hist.length >= 2) {
+        if (hist.length >= 2 && usdToEur > 0) {
           historyMap[pos.symOrig] = hist.map(h => ({ ...h, price: h.price * usdToEur })); // list prices are USD
           return;
         }

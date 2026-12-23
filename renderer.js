@@ -251,10 +251,15 @@ function InvestmentTracker() {
   
   // Currency and exchange rate - needed for portfolio calculation
   const [currency, setCurrency] = useState('EUR');
-  // Exchange rate: USD->EUR (how many EUR for 1 USD). EUR is stronger, so ~0.91
-  const [exchangeRate, setExchangeRate] = useState(0.91);
-  // True once this session fetched a live rate: until then 0.91 is only a
-  // start value, and savings plans never book with it.
+  // Exchange rate: USD->EUR (how many EUR for 1 USD). Starts with the newest
+  // rate this device has stored; null while none is known (USD amounts are
+  // then flagged as not converted, never converted at a made-up rate).
+  const knownFx = () => { const F = window.MaerminFxHistory; return (F && F.lastKnownRate && F.lastKnownRate()) || { rate: null, date: null }; };
+  const [storedFx, setStoredFx] = useState(knownFx); // null once a live rate is in use
+  const [exchangeRate, setExchangeRate] = useState(() => storedFx.rate);
+  const useKnownFx = () => { const k = knownFx(); setStoredFx(k); setExchangeRate(k.rate); return k.rate; };
+  // True once this session fetched a live rate: until then the rate is an
+  // older one, and savings plans never book with it.
   const fxLiveFetched = useRef(false);
   // v11: per-date USD→EUR resolver. fetchPrices backfills a daily rate cache
   // (MaerminFxHistory); bumping fxHistVersion rebuilds the resolver so cost
@@ -310,7 +315,7 @@ function InvestmentTracker() {
   const bondPrices = useMemo(() => {
     const B = window.MaerminBonds;
     if (!B || demoMode) return null;
-    try { return B.priceMap(B.load(), (v, cur) => window.MaerminUtils.toEUR(v, cur, exchangeRate)); } catch (e) { return null; }
+    try { return B.priceMap(B.load(), (v, cur) => window.MaerminFxHistory.quoteToEUR(v, cur, exchangeRate)); } catch (e) { return null; }
   }, [bondsRev, exchangeRate, demoMode]);
   const priceView = useMemo(
     () => window.MaerminMarket.effectivePrices(bondPrices && Object.keys(bondPrices).length ? { ...fetchedPrices, ...bondPrices } : fetchedPrices, demoMode ? null : priceHistory, allPortfoliosPortfolio),
@@ -1820,7 +1825,8 @@ function InvestmentTracker() {
   const moneyInEUR = (v, cur) => {
     const I = window.MaerminI18n;
     if (!cur || cur === 'EUR') return I.money(v, 'EUR');
-    return I.money(window.MaerminUtils.toEUR(v, cur, exchangeRate), 'EUR') + ' (' + I.money(v, cur) + ')';
+    const eur = window.MaerminFxHistory.quoteToEUR(v, cur, exchangeRate);
+    return eur === null ? I.money(v, cur) : I.money(eur, 'EUR') + ' (' + I.money(v, cur) + ')';
   };
   const pushCtx = () => {
     const cur = pushInputRef.current || {};
@@ -1927,8 +1933,7 @@ function InvestmentTracker() {
       // First, fetch USD to EUR exchange rate from ExchangeRate-API (free, no key)
       // https://www.exchangerate-api.com/docs/free
       // Exchange rate direction: USD->EUR means how many EUR for 1 USD
-      // EUR is stronger than USD, so rate is ~0.91 (1 USD = 0.91 EUR)
-      let usdToEur = exchangeRate || 0.91; // Default fallback
+      let usdToEur = exchangeRate; // the last known rate, or null
       let fxFetched = false; // only a fetched rate is recorded as today's rate (audit 2026-10-24 BUG-6)
       try {
         // Use the open endpoint which is in the CSP
@@ -1942,6 +1947,7 @@ function InvestmentTracker() {
             fxFetched = true;
             fxLiveFetched.current = true;
             setExchangeRate(usdToEur);
+            setStoredFx(null);
             // Keep the full USD-based table so GBp/CHF/JPY… quotes convert correctly.
             if (window.MaerminFxHistory && window.MaerminFxHistory.setUsdRates) window.MaerminFxHistory.setUsdRates(fxData.rates);
             if (window.MaerminDataQuality) window.MaerminDataQuality.recordFetch(['__fx__'], 'open.er-api.com');
@@ -1990,6 +1996,8 @@ function InvestmentTracker() {
               if (Object.keys(series).length) { (FXH.applySeries || FXH.merge)(series); dbg('[PRICES] FX history backfilled:', Object.keys(series).length, 'days'); }
             }
           }
+          // No answer, but the history just loaded has a (newer) rate: use it.
+          if (!fxFetched && !fxLiveFetched.current) usdToEur = useKnownFx();
           setFxHistVersion(v => v + 1); // rebuild the resolver with the latest cache
         }
       } catch (e) { /* historical FX is best-effort — resolver falls back to live rate */ }
@@ -2204,7 +2212,8 @@ function InvestmentTracker() {
               if (!(priceUSD > 0)) { console.warn('[PRICES] CS2: not in the price list:', skinName); return; }
               // Skins are delivered in USD → convert to the canonical EUR at full
               // precision (display rounds later). All downstream calcs read this map.
-              const priceEUR = window.MaerminUtils.toEUR(priceUSD, 'USD', usdToEur);
+              const priceEUR = quoteEUR(priceUSD, 'USD');
+              if (!(priceEUR > 0)) return; // no rate: keep the last price
               putFresh(skinName.toLowerCase(), priceEUR);
               putFresh(skinName, priceEUR);
               matched++;
@@ -2358,6 +2367,7 @@ function InvestmentTracker() {
     const saved = localStorage.getItem('transactions');
     setTransactions(window.MaerminUtils.safeParse(saved, []) || []);
     setPrices({});
+    useKnownFx(); // not the demo's rate
     { const real = window.MaerminCloseHistory ? window.MaerminCloseHistory.load() : null; closeStoreRef.current = real; setCloseHistory(real); }
     addToast(__('demoOff', 'Demo mode off — your data restored'), 'success');
   };
@@ -4151,7 +4161,9 @@ function InvestmentTracker() {
     // FX transparency — the converted-value rate, its source and age, on hover.
     const _fxMeta = window.MaerminDataQuality ? (window.MaerminDataQuality.readMeta()['__fx__'] || {}) : {};
     const fxInfo = window.MaerminDataQuality
-      ? window.MaerminDataQuality.fx(exchangeRate, { fetchedAt: _fxMeta.at, source: _fxMeta.source || 'open.er-api.com', pair: 'USD→EUR' })
+      ? window.MaerminDataQuality.fx(exchangeRate, { pair: 'USD→EUR', ...(storedFx && storedFx.date && !demoMode
+        ? { fetchedAt: Date.parse(storedFx.date + 'T12:00:00'), source: __('fxStored', 'last stored daily rate') }
+        : { fetchedAt: _fxMeta.at, source: _fxMeta.source || 'open.er-api.com' }) })
       : null;
 
     // Data-health summary across ALL holdings → the top-bar "N prices stale" chip.
@@ -4312,7 +4324,7 @@ function InvestmentTracker() {
             React.createElement('h2', { className: 'ui-ov-block__title' }, __('ovReturnsTitle', 'Returns')),
             React.createElement(UIC.Button, { variant: 'quiet', size: 'sm', onClick: go }, __('ovToReturns', 'Returns →'))),
           React.createElement('div', { className: 'ui-ov-tiles' },
-            statCard((window.MaerminGlossary ? React.createElement(window.MaerminGlossary.Term, { id: 'xirr' }, __('retXirr', 'XIRR (annualized)')) : __('retXirr', 'XIRR (annualized)')), pct(f.xirr), f.cash !== null ? __('retXirrSubCash', 'Money-weighted p.a., from deposits and withdrawals') : __('retXirrSub', 'Money-weighted return p.a.'), tone(f.xirr), go),
+            statCard((window.MaerminGlossary ? React.createElement(window.MaerminGlossary.Term, { id: 'xirr' }, __('retXirr', 'XIRR (annualized)')) : __('retXirr', 'XIRR (annualized)')), pct(f.xirr), (f.cash !== null ? __('retXirrSubCash', 'Money-weighted p.a., from deposits and withdrawals') : __('retXirrSub', 'Money-weighted return p.a.')) + (f.xirrShortDays !== null ? ' · ' + __('retXirrShort', 'only {n} {n:day|days} of data, scaled to a year', { n: f.xirrShortDays }) : ''), tone(f.xirr), go),
             statCard((window.MaerminGlossary ? React.createElement(window.MaerminGlossary.Term, { id: 'twr' }, 'TWR') : 'TWR'), pct(f.twr), f.twr === null ? __('retNoHistory', 'No price history yet')
               : [f.twrAnnualized !== null ? __('retPa', '{pct} p.a.', { pct: I.pct(f.twrAnnualized * 100, 2, true) }) : '', f.twrCash ? __('retInclCash', 'incl. cash account') : ''].filter(Boolean).join(' · '), tone(f.twr), go),
             statCard(__('ovRealized', 'Realised gains'), (f.realized > 0 ? '+' : '') + money(f.realized), __('ovRealizedSub', 'From sales (FIFO)'), tone(f.realized), go),
@@ -4591,6 +4603,10 @@ function InvestmentTracker() {
           fxInfo && fxInfo.rate && React.createElement('span', {
             className: 'ui-status num', title: __('fxChipTitle', 'FX: {label} (source: {source})', { label: fxInfo.label, source: fxInfo.source })
           }, `$→€ ${window.MaerminI18n.num(fxInfo.rate, 3)}`),
+          fxInfo && !fxInfo.rate && !loading && transactions.length > 0 && React.createElement('button', {
+            type: 'button', className: 'ui-status', 'data-state': 'warn', 'data-testid': 'fx-missing', onClick: () => fetchPrices(),
+            title: __('fxMissingTitle', 'No exchange rate for US dollars could be loaded yet. Until then dollar amounts count as euros. Click to try again.')
+          }, React.createElement('span', { 'aria-hidden': 'true' }, '!'), __('fxMissingChip', 'No $ rate')),
           // Sample data for a first run (hidden once the vault has its own transactions).
           !demoMode && transactions.length === 0 && React.createElement(UIC.Button, { size: 'sm', icon: 'sparkle', onClick: enterDemo, title: __('demoTryTitle', 'Load sample data to explore the app instantly — no setup') }, __('demoTry', 'Try demo')),
           // Phase 6 B-6: Import leads to Import / Export (Broker import); the paste dialog stays on "i" and the palette
@@ -4858,6 +4874,7 @@ function InvestmentTracker() {
       if (i.kind === 'cash-negative') return __('issueCashNegative', '{name}: the clearing account goes below zero on {date} (lowest {amount}). Deposits are missing - book them, or set an opening balance.', { name: i.portfolioName, date: window.MaerminI18n.date(i.date), amount: window.MaerminI18n.money(i.balance, 'EUR') });
       if (i.kind === 'oversold') return __('issueOversold', '{sym} ({cat}): {qty} more {qty1:unit|units} sold than bought. The excess has no cost basis and is left out of realised gains - add the missing buy or transfer.', { sym, cat: i.category, qty: window.MaerminI18n.num(i.qty, { min: 0, max: 8 }), qty1: +i.qty.toFixed(8) });
       if (i.kind === 'quantity') return __('issueQuantity', '{sym} ({cat}), {type} on {date}: quantity "{qty}" is not a positive number, so the trade is left out. Edit it (a sell needs a positive quantity).', { sym, cat: i.category, type: i.type, date: i.date ? window.MaerminI18n.date(i.date) : __('unknownDate', 'an unknown date'), qty: i.qty });
+      if (i.status === 'unknown' && /^(USD|USDT|USDC|BUSD|FDUSD|TUSD|USDP|DAI)$/i.test(String(i.currency))) return __('issueNoUsdRate', '{sym} in {cur}: no exchange rate loaded yet, so the amounts are counted as EUR. Refresh the prices to load it.', { sym, cur: i.currency });
       if (i.status === 'unknown') return __('issueNoRate', '{sym} in {cur}: no exchange rate, so the amounts are counted as EUR. Change the transaction currency.', { sym, cur: i.currency });
       if (/^(USD|USDT|USDC|BUSD|FDUSD|TUSD|USDP|DAI)$/i.test(String(i.currency))) return __('issueUsdNearest', '{cur} (e.g. {eg}): no stored USD rate for the trade date, so the nearest stored rate is used. Add a Worker URL in API Settings to load the daily history.', { cur: i.currency, eg });
       return (window.MaerminFxHistory && window.MaerminFxHistory.hasHistory && window.MaerminFxHistory.hasHistory(i.currency))
@@ -6074,7 +6091,7 @@ buy,crypto,bitcoin,0.5,45000,2024-01-15,10`)
 
           source('CoinGecko', t.publicApi || 'Public API', t.coingeckoInfo || 'Crypto prices come from CoinGecko through your Worker, which caches them. No API key needed; an optional CoinGecko demo key on the Worker (COINGECKO_API_KEY) raises the limit.'),
           source(t.exchangeRate || 'Exchange Rate', 'ExchangeRate-API', t.exchangeRateInfo || 'Prices quoted in USD or another currency (US stocks, CS2 skins) are converted to EUR with daily exchange rates.',
-            React.createElement('p', { className: ['ui-api-rate', 'num'].join(' ') }, '1 USD', ' = ', React.createElement('b', null, `${window.MaerminI18n.num(exchangeRate, 4)} EUR`)))),
+            React.createElement('p', { className: ['ui-api-rate', 'num'].join(' ') }, '1 USD', ' = ', React.createElement('b', null, exchangeRate > 0 ? `${window.MaerminI18n.num(exchangeRate, 4)} EUR` : '—')))),
         React.createElement('footer', { className: 'ui-modal__foot' },
           React.createElement(UIC.Button, { variant: 'primary', onClick: () => setShowApiSettings(false) }, t.close || 'Close'))
       )

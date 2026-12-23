@@ -321,6 +321,7 @@ function ReturnsView({ transactions, portfolio, prices, priceHistory, theme, for
     React.createElement('div', { className: 'ui-ov-tiles', 'data-testid': 'returns-answer' },
       tile('xirr-card', { 'data-real': real && real.xirr !== null ? real.xirr : '' }, (window.MaerminGlossary ? React.createElement(window.MaerminGlossary.Term, { id: 'xirr' }, __('retXirr', 'XIRR (annualized)')) : __('retXirr', 'XIRR (annualized)')), xirrResult !== null ? fmtPct(xirrResult) : '—',
         (clearings ? __('retXirrSubCash', 'Money-weighted p.a., from deposits and withdrawals') : __('retXirrSub', 'Money-weighted return p.a.'))
+          + (figs.xirrShortDays !== null ? ' · ' + __('retXirrShort', 'only {n} {n:day|days} of data, scaled to a year', { n: figs.xirrShortDays }) : '')
           + (real && real.xirr !== null ? ' · ' + __('rrRealPa', 'real {pct} p.a.', { pct: fmtPct(real.xirr) }) : ''), xirrResult !== null ? UIC.toneOf(xirrResult) : null),
       tile('twr-card', { 'data-source': twrInfo.source, 'data-real': real && real.twr ? real.twr.real : '' }, (window.MaerminGlossary ? React.createElement(window.MaerminGlossary.Term, { id: 'twr' }, 'TWR') : 'TWR'), twrResult !== null ? fmtPct(twrResult) : '—',
         twrSubCash + (real && real.twr ? ' · ' + __('rrReal', 'real {pct}', { pct: fmtPct(real.twr.real) }) + (real.twr.realAnnualized !== null ? ' (' + __('retPa', '{pct} p.a.', { pct: fmtPct(real.twr.realAnnualized) }) + ')' : '') : ''),

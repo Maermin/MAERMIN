@@ -3545,6 +3545,8 @@ async function runBuild(browser, label, dir) {
       const s = await read();
       r.bookedA = s.txs.filter((t) => t.planId === 'spA').length;
       r.fxToday = Object.prototype.hasOwnProperty.call(s.fx, today);
+      r.noRate = await page.locator('[data-testid="fx-missing"]').innerText({ timeout: 5000 });
+      r.madeUp = /0[.,]91\d/.test(await page.locator('header').first().innerText());
     });
     await step('resume', async () => {
       await openView(page, 'savings-plans');
@@ -3575,7 +3577,19 @@ async function runBuild(browser, label, dir) {
       await page.locator('[data-testid="mc-fire"]').waitFor({ timeout: 20000 });
       r.fireCard = (await page.locator('[data-testid="mc-fire"]').innerText()).replace(/\s+/g, ' ');
     });
+    await step('storedRate', async () => {
+      await page.evaluate((d) => localStorage.setItem('maermin_fx_history', JSON.stringify({ [d]: 0.934 })), ago(2));
+      await page.waitForTimeout(1500);
+      await unlock(page, base);
+      await openView(page, 'overview'); // the app opens on the last view
+      const chip = page.locator('.ui-status', { hasText: '$→€' });
+      await chip.waitFor({ timeout: 10000 });
+      r.chip = await chip.innerText() + ' | ' + await chip.getAttribute('title');
+      r.missingGone = await page.locator('[data-testid="fx-missing"]').count();
+    });
     const why = (k) => (errs.setup || errs[k] || '') + ' ' + JSON.stringify(r);
+    ok('N-10: without any exchange rate the app says so instead of using 0.91', !errs.setup && /No \$ rate/.test(r.noRate || '') && r.madeUp === false, why('setup'));
+    ok('N-10: the last stored daily rate is used and named when the service does not answer', !errs.storedRate && /0\.934/.test(r.chip || '') && /last stored daily rate/.test(r.chip || '') && !/no data/.test(r.chip || '') && r.missingGone === 0, why('storedRate'));
     ok('audit BUG-5: no savings-plan buy is booked for past dates without a real price', !errs.setup && r.bookedA === 0, why('setup'));
     ok('audit BUG-6: a failed rate fetch does not save today\'s rate', !errs.setup && r.fxToday === false, why('setup'));
     ok('audit BUG-3/4: resuming a paused plan asks before booking past dates', !errs.resume && /Book \d+ past executions?\?/.test(r.question || ''), why('resume'));

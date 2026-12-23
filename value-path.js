@@ -115,13 +115,14 @@
       if (!covered[k]) return;
       var d = ymd(tx.date); if (d > today) return;
       var f = factor(k, d), q = num(tx.quantity);
-      day(d).trades.push({ k: k, buy: tx.type === 'buy', qty: q * f, unit: toEUR(tx.price, tx, opts) / f, fee: opts.gross ? 0 : Math.max(0, toEUR(tx.fees, tx, opts)) });
+      day(d).trades.push({ k: k, buy: tx.type === 'buy', qty: q * f, unit: toEUR(tx.price, tx, opts) / f, fee: opts.gross ? 0 : Math.max(0, toEUR(tx.fees, tx, opts)),
+        acc: toEUR((typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).accruedInterest(tx), tx, opts) });
     });
     income.forEach(function (tx) {
       if (!covered[keyOf(tx)]) return;
       var d = ymd(tx.date); if (d > today) return;
       var gross = num(tx.quantity) * num(tx.price);
-      var amt = (gross || num(tx.amount)) - (opts.gross ? 0 : num(tx.withholdingTax));
+      var amt = (gross || num(tx.amount)) - (opts.gross ? 0 : num(tx.withholdingTax) + Math.max(0, num(tx.fees)));
       if (amt > 0) day(d).payout += toEUR(amt, tx, opts);
     });
     var tradeDays = Object.keys(byDay).filter(function (d) { return byDay[d].trades.length; }).sort();
@@ -188,10 +189,10 @@
           // A trade without a price (transfer in/out, airdrop, gift) moves units,
           // not money: book it at the day's price so it is neither gain nor loss.
           if (!(t.unit > 0)) t.unit = p;
-          if (t.buy) { qty[t.k] = held + t.qty; inflow += t.qty * t.unit + t.fee; gain += t.qty * (p - t.unit) - t.fee; return; }
+          if (t.buy) { qty[t.k] = held + t.qty; inflow += t.qty * t.unit + t.fee + t.acc; gain += t.qty * (p - t.unit) - t.fee - t.acc; return; }
           var sold = Math.min(t.qty, held); // an oversell cannot pay out more than was held
           if (!(sold > EPS)) return;
-          var fee = t.fee * (sold / t.qty);
+          var fee = (t.fee - t.acc) * (sold / t.qty); // accrued interest is received with the price
           qty[t.k] = held - sold;
           outflow += sold * t.unit - fee;
           gain += sold * (t.unit - p) - fee;
@@ -243,7 +244,8 @@
       if (!tx || tx.category === 'options' || (tx.type !== 'buy' && tx.type !== 'sell')) return;
       var d = ymd(tx.date); if (!d) return;
       var gross = num(tx.quantity) * num(tx.price), fee = Math.max(0, num(tx.fees));
-      var amt = tx.type === 'buy' ? gross + fee : -(gross - fee);
+      var acc = (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).accruedInterest(tx);
+      var amt = tx.type === 'buy' ? gross + fee + acc : -(gross - fee + acc);
       if (amt) out.push({ d: d, amount: toEUR(amt, tx, opts) });
     });
     return out;

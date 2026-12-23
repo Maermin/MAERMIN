@@ -135,6 +135,13 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return (v != null && isFinite(v)) ? v : a; // unknown currency → treated as canonical
   }
 
+  // P5-3.9: accrued interest of a bond trade, in the trade's currency (0 for
+  // everything else). Paid on top of a buy, received on top of a sale.
+  function accruedInterest(tx) {
+    if (!tx || tx.category !== 'bonds' || (tx.type !== 'buy' && tx.type !== 'sell')) return 0;
+    return Math.max(0, parseFloat(tx.accruedInterest) || 0);
+  }
+
   // Accessibility: make a non-<button> element (div/span/tr/th used as a
   // control) behave like a button for keyboard + assistive-tech users. Returns
   // the prop bag to spread into React.createElement:
@@ -416,6 +423,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     upsertTransaction,
     upsertCash,
     toEUR,
+    accruedInterest,
     clickable,
     confirmThen,
     ink,

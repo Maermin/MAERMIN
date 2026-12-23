@@ -228,10 +228,11 @@
       if (cats && cats.indexOf(tx.category || 'crypto') === -1) return;
       var gross = (Number(tx.quantity) || 0) * (Number(tx.price) || 0);
       var fees = Number(tx.fees) || 0;
+      var acc = (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).accruedInterest(tx);
       var amt;
-      if (tx.type === 'buy') amt = -(gross + fees);
-      else if (tx.type === 'sell') amt = gross - fees;
-      else if (tx.type === 'dividend' || tx.type === 'interest') amt = (gross || Number(tx.amount) || 0) - (Number(tx.withholdingTax) || 0);
+      if (tx.type === 'buy') amt = -(gross + fees + acc);
+      else if (tx.type === 'sell') amt = gross - fees + acc;
+      else if (tx.type === 'dividend' || tx.type === 'interest') amt = (gross || Number(tx.amount) || 0) - (Number(tx.withholdingTax) || 0) - fees;
       else return;
       if (amt) flows.push({ date: tx.date, amount: eur(amt, tx) });
     });
