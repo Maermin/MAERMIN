@@ -3205,3 +3205,9 @@ input[type="date"]:focus, input[type="month"]:focus, input[type="time"]:focus { 
 .mx-empty > .ui-chips { margin: var(--space-4) 0 0; }
 .ui-tx__more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3) var(--space-4); padding: var(--space-4); border-top: 1px solid var(--border); }
 .ui-tag-sym svg { color: var(--text-dim); }
+/* narrow phones: a long German title keeps its last letter; a long quiet button wraps */
+@media (max-width: 374px) { .ui-pagehead .ui-pagehead__title { font-size: 1rem; } }
+@media (max-width: 767px) {
+  .ui-view__bar .ui-btn--quiet { height: auto; min-height: var(--control-lg); padding: var(--space-2) 0; line-height: 1.4; text-align: left; }
+  .ui-view__bar .ui-btn--quiet .ui-btn__label { white-space: normal; }
+}
