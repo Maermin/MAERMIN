@@ -1332,7 +1332,8 @@ function InvestmentTracker() {
     return RC.effective(currency, { usdToEur, usdRates: FXH && FXH.usdRates ? FXH.usdRates() : {} });
   }, [currency, exchangeRate, fxAt]);
 
-  const formatPrice = useCallback((price) => {
+  const formatPrice = useMemo(() => {
+   const fmt = (price) => {
     // Privacy mode masks every amount app-wide (formatPrice is the single
     // formatter every view uses), without touching the underlying data.
     if (privacyMode) return '••••••';
@@ -1342,6 +1343,10 @@ function InvestmentTracker() {
     // Decimals follow the currency (JPY 0, KWD 3; PLAN-EQUITY § 2).
     const dec = window.MaerminReporting && window.MaerminReporting.decimals ? window.MaerminReporting.decimals(reporting.cur) : 2;
     return window.MaerminI18n.num(converted, dec, language);
+   };
+   // short figures for chart axes, with their unit
+   fmt.axis = (price) => (privacyMode ? '•••' : window.MaerminI18n.compact(price * reporting.rate, language)) + ' ' + (window.MaerminReporting ? window.MaerminReporting.symbol(reporting.cur) : '€');
+   return fmt;
   }, [reporting, privacyMode, language]);
 
   const getCurrencySymbol = () => (window.MaerminReporting ? window.MaerminReporting.symbol(reporting.cur) : '€');
@@ -4210,7 +4215,7 @@ function InvestmentTracker() {
       // Theme tokens, not fixed dark-theme colours: on the light theme the
       // fixed green read 1.9:1 and the grey 3:1 (Phase 3 contrast pass).
       const green = currentTheme.success, red = currentTheme.danger, gray = currentTheme.textSecondary;
-      const glyph = s => (s || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
+      const glyph = s => (s || '').replace(/\.[A-Za-z]{1,3}$/, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase(); // the tile: ALV.DE -> ALV
       // Letters on a category tile: the pastel category colours read only on dark (2.2:1 on light)
       const tileInk = c => currentTheme.mode === 'light' ? currentTheme.text : c;
       const money = v => `${formatPrice(v)} ${getCurrencySymbol()}`;
@@ -4319,11 +4324,11 @@ function InvestmentTracker() {
             statCard((window.MaerminGlossary ? React.createElement(window.MaerminGlossary.Term, { id: 'xirr' }, __('retXirr', 'XIRR (annualized)')) : __('retXirr', 'XIRR (annualized)')), pct(f.xirr), f.cash !== null ? __('retXirrSubCash', 'Money-weighted p.a., from deposits and withdrawals') : __('retXirrSub', 'Money-weighted return p.a.'), tone(f.xirr), go),
             statCard((window.MaerminGlossary ? React.createElement(window.MaerminGlossary.Term, { id: 'twr' }, 'TWR') : 'TWR'), pct(f.twr), f.twr === null ? __('retNoHistory', 'No price history yet')
               : [f.twrAnnualized !== null ? __('retPa', '{pct} p.a.', { pct: I.pct(f.twrAnnualized * 100, 2, true) }) : '', f.twrCash ? __('retInclCash', 'incl. cash account') : ''].filter(Boolean).join(' · '), tone(f.twr), go),
-            statCard(__('ovRealized', 'Realised gains'), money(f.realized), __('ovRealizedSub', 'From sales (FIFO)'), tone(f.realized), go),
+            statCard(__('ovRealized', 'Realised gains'), (f.realized > 0 ? '+' : '') + money(f.realized), __('ovRealizedSub', 'From sales (FIFO)'), tone(f.realized), go),
             statCard(__('ovDividendsReceived', 'Dividends received'), money(f.dividendsNet), __('ovDividendsGross', '{amount} gross', { amount: money(f.dividendsGross) }), undefined, go),
             statCard(__('ovTaxes', 'Taxes'), money(f.taxes), __('ovTaxesSub', 'Withholding + tax bookings − refunds'), undefined, go),
             statCard(__('retTotalFees', 'Total Fees'), money(f.fees), __('ovFeesSub', 'Trade fees + fee bookings'), undefined, go),
-            statCard(__('ovNetReturn', 'Net return'), money(f.netReturn), f.netReturnPct === null ? '' : pct(f.netReturnPct), tone(f.netReturn), go)));
+            statCard(__('ovNetReturn', 'Net return'), (f.netReturn > 0 ? '+' : '') + money(f.netReturn), f.netReturnPct === null ? '' : pct(f.netReturnPct), tone(f.netReturn), go)));
       },
       // Phase 6 B-4: what the total is made of - money still invested, the
       // unrealised gain (or loss) and cash, adding up to the total.
@@ -4457,7 +4462,7 @@ function InvestmentTracker() {
           performers.length
             ? React.createElement('ul', { className: 'ui-rank' },
                 performers.map(p => React.createElement('li', { key: p.cat + p.sym },
-                  asset(p.name, p.sym, p.color, glyph(p.sym)),
+                  asset(p.name, p.sym, p.color, p.cat === 'skins' ? glyph(p.sym) : p.sym),
                   React.createElement('span', { className: 'ui-rank__side' },
                     React.createElement('b', { className: 'num ' + toneCls(p.pnlPct) }, (p.pnlPct >= 0 ? '▲ ' : '▼ ') + fmtPct(p.pnlPct)),
                     React.createElement('span', { className: 'num' }, money(p.value))))))
@@ -4473,7 +4478,7 @@ function InvestmentTracker() {
         const showClosed = posTab === 'closed';
         const openDetail = (p) => setPositionDetail({ sym: p.sym, name: p.name, cat: p.cat, amount: p.amount, avgPrice: p.amount > 0 ? p.cost / p.amount : 0 });
         const openCols = [
-          { key: 'asset', label: __('colAsset', 'Asset'), phone: 'title', render: (p) => asset(p.name, p.sym, p.color, glyph(p.sym)) },
+          { key: 'asset', label: __('colAsset', 'Asset'), phone: 'title', render: (p) => asset(p.name, p.sym, p.color, p.cat === 'skins' ? glyph(p.sym) : p.sym) },
           { key: 'qty', label: __('colQty', 'Qty'), align: 'right', priority: 2, phone: 'meta', render: (p) => window.MaerminI18n.num(p.amount, p.amount % 1 === 0 ? 0 : 4) },
           { key: 'price', label: t.price || 'Price', align: 'right', priority: 2, render: (p) => React.createElement(React.Fragment, null,
               p.price > 0 ? (p.cat === 'bonds' ? window.MaerminI18n.num(p.price * 100, 2) + ' %' : money(p.price)) : '—', // P5-3.9: a bond's price in % of nominal
@@ -4528,7 +4533,7 @@ function InvestmentTracker() {
         const attributionPanel = window.MaerminAttribution && window.MaerminAttribution.Panel
           ? React.createElement(window.MaerminAttribution.Panel, {
               positions: list.map(p => ({ symbol: p.sym, name: p.name, value: p.value, invested: p.cost })),
-              theme: currentTheme, formatPrice
+              theme: currentTheme, formatPrice, getCurrencySymbol
             })
           : null;
 

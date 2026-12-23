@@ -72,8 +72,8 @@ portfolios, sectors). Dark: `#a497ff #7cb7ff #45d49a #f2bd5c #ff9fd0 #8fd3e0`; L
 `dataviz` skill's palette check (≥ 3 : 1 against the surface, distinguishable for deuteranopia).
 
 **Diverging scale** (heatmap, holdings map): `color-mix(in srgb, var(--gain|--loss) N%, var(--surface))`, N from
-12 % (near zero) to 52 %; text on every cell is `--text` and stays ≥ 4.5 : 1 (checked per theme in R4). The sign is
-always printed.
+12 % (near zero) to 52 %; text on every cell is `--text` and stays ≥ 4.5 : 1 (checked per theme in R4; the holdings map
+caps the tint in `.ui-map__tile`, not in JS). The sign is always printed.
 
 ### 2.2 Typography
 
@@ -172,7 +172,8 @@ optional split row), `hero` (two panes). Empty / loading / error states come fro
 
 ### Stat / KPI
 Label (`--type-body`, `--text-dim`) · value (`--type-display`, `.num`, tone class) · sub line · optional split of two or
-three mini figures. Tone from the money colour rules (§ 5), never set by hand. Click target = whole card when it opens
+three mini figures. A figure is never cut: when it is wider than its card its size steps down (100, 87.5, 75, 62.5 %, at
+least 14 px, so neighbours match), and wraps as the last step. On phones, tiles use `--type-heading`. Tone from the money colour rules (§ 5), never set by hand. Click target = whole card when it opens
 a detail (`role="link"` + keyboard). Values wrap in `Mask` for privacy mode.
 
 ### Table (+ phone list)
@@ -187,7 +188,9 @@ desktop. Empty state and skeleton rows built in. No table scrolls sideways on ph
 ### Tabs
 Two kinds only: **page tabs** (underline, the views of an area, in the page header; `role="tablist"` / `tab` /
 `aria-selected`, arrow keys, `Home`/`End`) and **segmented control** (pill group for periods, Net/Gross, Months/Quarters;
-`role="radiogroup"`). Filters are **chips**, never tabs. Never more than one row of page tabs on any screen; a second
+`role="radiogroup"`). Filters are **chips**, never tabs.
+Selected looks, one per job: page tab = `--accent` underline; segment (also `.mx-pills`) = raised `--surface` with a
+`--border-strong` edge; chip = `--accent-soft` fill, `--accent` edge and a check mark. No solid white, no filled accent. Never more than one row of page tabs on any screen; a second
 level becomes a segmented control or a select.
 
 ### Input / Select
@@ -197,7 +200,7 @@ Number fields commit on blur / Enter and show the number in the UI language (`3,
 
 ### Badge / Chip
 `Badge`: status text (Sample data, Closed, Expected), `--radius-pill`, `--surface-2` + `--text-dim`, 12 px. `Chip`:
-filter toggle with count (`aria-pressed`), 40 px (44 touch). `ToneChip`: a figure with tone background (`+111.29 %`),
+filter toggle with count (`aria-pressed`, a check mark when on), 40 px (44 touch). `ToneChip`: a figure with tone background (`+111.29 %`),
 always with ▲ / ▼.
 
 ### Modal / Sheet
@@ -261,6 +264,9 @@ Load the `dataviz` skill before touching any chart (R3, R4).
 7. **No colour-only encoding**: labels, signs or patterns carry the meaning; High contrast adds patterns to series.
 8. **Text alternative**: `role="img"` with an `aria-label` summary, plus "Show as table".
 9. **Phone**: charts take full width, height 160–200 px, legends below, no hover-only information.
+10. **Axis text is 12 px on every screen**: the SVG is drawn at its box width (`MaerminComponents.useChartWidth`), so one
+    unit is one pixel. Money axes use `MaerminComponents.axisMoney` (short, with the unit, hidden in privacy mode); fewer
+    ticks on narrow charts.
 
 ---
 
@@ -306,6 +312,9 @@ Check new copy with the `design:ux-copy` skill. Every string goes through `__()`
   Add, Income, More) above the safe area. No sidebar, no stacked tab rows.
 - **Overview pattern**: hero (answer + chart + periods) beside its composition → answer tiles → "Next up" → map →
   list.
+- **Tile rows** fill their row: six tiles are 3 + 3, seven or eight are rows of four.
+- **Page title**: the page header is the only title; a view does not repeat its name. On phones it may take two lines.
+- **Month calendar**: below 900 px the days show dots and the entries follow as a list.
 - **List–detail pattern**: list grouped by period on the left, detail panel on the right (desktop); on phones the
   detail opens as a sheet.
 - **Simple vs Advanced**: Simple hides advanced page tabs and advanced figures in answer tiles; the rail and dock never

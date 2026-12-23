@@ -149,7 +149,7 @@
     var detail = e('p', { 'data-testid': 'it-detail', className: 'ui-note' },
       selCell ? e('span', null, e('strong', null, ymLabel(selCell.ym, true) + ': '),
         __('itDetail', 'bought {buys}, sold {sells}, net {net}', { buys: money(selCell.buys), sells: money(selCell.sells), net: money(selCell.net) }))
-        : __('itHint', 'Select a month for its amounts. Darker = more bought.'));
+        : __('itHint', 'Select a month for its amounts. The stronger the colour, the more you bought.'));
 
     return e(UIC.Card, { 'data-testid': 'invest-timeline', title: __('itTitle', 'Investment calendar'), headingLevel: 'h3',
       subtitle: __('itSub', 'Money bought per month (incl. fees) and your saving streaks: months in a row with at least one buy, savings-plan runs included.') },

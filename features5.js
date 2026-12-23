@@ -357,6 +357,7 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
   // Build cumulative invested timeline from transactions
   // Both lines measure the same holdings: one without daily closes has no value
   // line, so its purchases stay out of "Net invested" too (and it is named below).
+  const [svgRef, W] = window.MaerminComponents.useChartWidth(600);
   const pathShown = !!(valuePath && Array.isArray(valuePath.points) && valuePath.points.length > 1);
   const left = pathShown ? (valuePath.missing || []) : [];
   const investedSeries = useMemo(() => {
@@ -433,7 +434,8 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
 
   if (chartData.length < 2) return null;
 
-  const W = 600, H = 200, PAD = { t: 16, r: 16, b: 32, l: 64 };
+  const H = W < 480 ? 200 : 280, PAD = { t: 16, r: 8, b: 32, l: 72 };
+  const axis = window.MaerminComponents.axisMoney(formatPrice, getCurrencySymbol());
   const allVals   = chartData.flatMap(d => [d.invested, d.value]).filter(v => v > 0);
   const minV      = Math.min(...allVals) * 0.98;
   const maxV      = Math.max(...allVals) * 1.02;
@@ -450,7 +452,7 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
   const isUp     = pnl >= 0;
 
   // x-axis labels: first, mid, last
-  const xIdxs = [0, Math.floor(chartData.length / 2), chartData.length - 1];
+  const xIdxs = W < 360 ? [0, chartData.length - 1] : [0, Math.floor(chartData.length / 2), chartData.length - 1];
   // R4.5: the shared ChartFrame (a word legend, "Show as table"); the value on
   // the chart palette, the gap between the lines tinted by the signed result.
   const UIC = window.MaerminComponents;
@@ -463,7 +465,7 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
     'data-testid': 'cashflow-chart', className: 'ui-cf',
     source: left.length ? __('cfMissing', 'Not in this chart, because there are no daily prices: {list}.', { list: left.map(m => m.symbol).join(', ') }) : null,
     title: __('cfTitle', 'Cash Flow — Invested vs. Portfolio Value'),
-    action: React.createElement(UIC.ToneChip, { value: pnl, text: `${isUp ? '+' : '−'}${formatPrice(Math.abs(pnl))} (${I.pct(pnlPct, 1, true)})` }),
+    action: React.createElement(UIC.ToneChip, { value: pnl, text: `${isUp ? '+' : '−'}${money(Math.abs(pnl))} (${I.pct(pnlPct, 1, true)})` }),
     summary: __('cfAria', 'Invested and portfolio value over time: {inv} invested, value {val}', { inv: money(lastInv), val: money(lastVal) }),
     legend: [
       { series: 'dim', label: __('cfNetInvestedLegend', 'Net invested: {amount}', { amount: money(lastInv) }) },
@@ -478,12 +480,12 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
       ]
     }
   },
-    React.createElement('svg', { viewBox: `0 0 ${W} ${H}`, className: 'ui-cf__svg', 'aria-hidden': 'true' },
+    React.createElement('svg', { ref: svgRef, viewBox: `0 0 ${W} ${H}`, className: 'ui-cf__svg', 'aria-hidden': 'true' },
       // Grid
       [minV, (minV + maxV) / 2, maxV].map((v, i) =>
         React.createElement(React.Fragment, { key: i },
           React.createElement('line', { x1: PAD.l, y1: toY(v), x2: W - PAD.r, y2: toY(v), className: 'ui-pj__grid', strokeDasharray: '4,4' }),
-          React.createElement('text', { x: PAD.l - 6, y: toY(v) + 4, textAnchor: 'end', className: 'ui-pj__axis', fontSize: 10 }, formatPrice(v))
+          React.createElement('text', { x: PAD.l - 6, y: toY(v) + 4, textAnchor: 'end', className: 'ui-pj__axis' }, axis(v))
         )
       ),
       // Area between lines (P&L fill)
@@ -498,7 +500,7 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
       // X axis labels
       xIdxs.map(i =>
         // VIS-020: the last label ends at the edge instead of being cut
-        React.createElement('text', { key: i, x: toX(i), y: H - 4, textAnchor: i === chartData.length - 1 ? 'end' : i === 0 ? 'start' : 'middle', className: 'ui-pj__axis', fontSize: 10 },
+        React.createElement('text', { key: i, x: toX(i), y: H - 4, textAnchor: i === chartData.length - 1 ? 'end' : i === 0 ? 'start' : 'middle', className: 'ui-pj__axis' },
           I.date(chartData[i].date)
         )
       )

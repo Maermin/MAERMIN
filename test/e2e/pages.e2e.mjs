@@ -7,6 +7,8 @@
 //   1. no page error, and never more than one active item per tab bar, rail,
 //      dock or segmented control, in Simple and Advanced mode
 //   2. privacy mode ("Hide amounts") leaves no amount on any page or inner tab
+//   5. at 360 and 390 px no page scrolls sideways and no amount is cut; chart
+//      text is 12 px on phone and desktop
 //
 // Demo mode only: in-memory storage, no Worker, every external request aborted.
 // Needs CHROME_PATH or playwright-core's Chromium, like app.e2e.mjs.
@@ -201,6 +203,36 @@ ok('privacy mode hides every amount on every page and inner tab', !problems.leng
     await page.done();
   });
   ok('the demo shows sample data for Budget, Watchlist, Savings Plans, Rebalancing and Real Assets', !problems.length, problems);
+}
+
+// ---- 5. widths ---------------------------------------------------------------------
+const layout = () => {
+  const out = [], de = document.documentElement;
+  if (de.scrollWidth > de.clientWidth) out.push('scrolls sideways by ' + (de.scrollWidth - de.clientWidth) + ' px');
+  document.querySelectorAll('main *').forEach((el) => {
+    if (!el.getClientRects().length || el.childElementCount > 3 || el.closest('.sr-only') || !/\d[.,]\d/.test(el.textContent)) return;
+    if (!/hidden|clip/.test(getComputedStyle(el).overflowX)) return;
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    if (text.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5) out.push('cut: ' + el.textContent.trim().slice(0, 60));
+  });
+  const small = new Set();
+  document.querySelectorAll('main svg text').forEach((t) => {
+    if (!t.getClientRects().length || !t.textContent.trim()) return;
+    const px = parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a;
+    if (px < 11.5 || px > 13.5) small.add(Math.round(px * 10) / 10);
+  });
+  if (small.size) out.push('chart text of ' + Array.from(small).join(', ') + ' px');
+  return out;
+};
+for (const [width, lang] of [[360, 'de'], [390, 'en'], [1440, 'en']]) {
+  problems = [];
+  await each(VIEWS.map((v) => v.id), async (view) => {
+    const page = await open(view, { mode: 'advanced', width, lang });
+    (await page.evaluate(layout)).forEach((x) => problems.push([view, x]));
+    await page.done();
+  });
+  ok('no sideways scroll, no cut amount, chart text at 12 px: ' + VIEWS.length + ' pages, ' + width + ' px, ' + lang, !problems.length, problems);
 }
 
 await browser.close();

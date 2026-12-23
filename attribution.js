@@ -77,7 +77,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var top = result.rows.slice(0, limit);
     // R4.1: the shared Card and Table (phone rows); every figure carries its sign.
     var UIC = window.MaerminComponents;
-    var signedMoney = function (n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n)); };
+    var signedMoney = function (n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n)) + ' ' + ((props && props.getCurrencySymbol && props.getCurrencySymbol()) || '€'); };
 
     return h(UIC.Card, { 'data-testid': 'return-attribution', title: __('rtaTitle', 'Return Attribution'), headingLevel: 'h3', className: 'ui-card--table',
       subtitle: __('rtaSubtitle', 'Contribution of each holding to the total return ({pct}).', { pct: pct(result.totalReturnPct) }) },

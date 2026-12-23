@@ -701,11 +701,10 @@ function goalStateLabel(state) {
 // The planned path (line) and today's money (dot); a dashed line at the target.
 function GoalPathChart(props) {
   var path = props.path || [];
+  var box = window.MaerminComponents.useChartWidth(700);
   if (path.length < 2) return null;
-  // Drawn at about its on-screen size, so the labels keep their size on a
-  // phone and on a wide screen.
-  var narrow = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
-  var Wd = narrow ? 340 : 1100, H = narrow ? 140 : 190, padL = 4, padR = 8, padT = 10, padB = 20;
+  // Drawn at its on-screen size, so the labels keep theirs on every screen.
+  var Wd = box[1], H = Wd < 480 ? 140 : 190, padL = 4, padR = 8, padT = 10, padB = 20;
   var t0 = Date.parse(path[0].date), t1 = Date.parse(path[path.length - 1].date);
   var max = Math.max(props.target || 0, props.value || 0, path[path.length - 1].value) * 1.05 || 1;
   var x = function (d) { return padL + (Date.parse(d) - t0) / Math.max(1, t1 - t0) * (Wd - padL - padR); };
@@ -714,7 +713,7 @@ function GoalPathChart(props) {
   var today = props.asOf;
   var showDot = today >= path[0].date && today <= path[path.length - 1].date;
   var dotColor = props.state === 'behind' ? 'var(--warning)' : 'var(--gain)';
-  return React.createElement('svg', { 'data-testid': 'goal-chart', viewBox: '0 0 ' + Wd + ' ' + H, role: 'img', 'aria-label': __('glPathLabel', 'Planned path to the target and today\'s value'), className: 'ui-gp' },
+  return React.createElement('svg', { ref: box[0], 'data-testid': 'goal-chart', viewBox: '0 0 ' + Wd + ' ' + H, role: 'img', 'aria-label': __('glPathLabel', 'Planned path to the target and today\'s value'), className: 'ui-gp' },
     React.createElement('line', { x1: padL, x2: Wd - padR, y1: y(props.target), y2: y(props.target), className: 'ui-gp__target', strokeDasharray: '4 4', strokeWidth: 1, opacity: 0.6 }),
     React.createElement('path', { d: line, fill: 'none', className: 'ui-gp__line', strokeWidth: 2 }),
     showDot ? React.createElement('circle', { cx: x(today), cy: y(props.value), r: 5, style: { fill: dotColor, stroke: 'var(--surface)' }, strokeWidth: 2 }) : null,

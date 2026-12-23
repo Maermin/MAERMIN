@@ -154,10 +154,10 @@ function RealizedUnrealizedView({ transactions, portfolio, prices, theme, format
   const UIC = window.MaerminComponents;
   const h = React.createElement;
   const { results, totalRealized, totalUnrealized } = analysis;
-  const signed = (v) => `${v >= 0 ? '+' : ''}${formatPrice(v)}`;
+  const signed = (v) => `${v > 0 ? '+' : ''}${formatPrice(v)} ${getCurrencySymbol()}`;
   const pnl = (v, show) => show ? h('span', { className: 'tone-' + UIC.toneOf(v) }, signed(v)) : h('span', { className: 'is-dim' }, '—');
   const tile = (label, value, sub) => h(UIC.Card, { variant: 'answer', className: 'ui-ov-tile' },
-    h(UIC.Stat, { label, value: `${signed(value)} ${getCurrencySymbol()}`, sub, tone: UIC.toneOf(value) }));
+    h(UIC.Stat, { label, value: signed(value), sub, tone: UIC.toneOf(value) }));
 
   return h('div', { className: ['ui-view', 'ui-view--cont', 'ui-ru'].join(' ') },
     h('p', { className: 'ui-view__lead' }, __('ruSubtitle', 'FIFO-based breakdown of locked-in gains/losses vs open positions')),
