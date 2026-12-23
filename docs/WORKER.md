@@ -376,8 +376,10 @@ Used by the **read-only exchange sync** (`MaerminExchangeSync`, WI-7): the clien
 signs a read-only trades request (Binance HMAC, Bitpanda Bearer key) and relays
 it here; the secret stays in the encrypted vault and never reaches the Worker.
 Imported trades are deduped idempotently (`source:'exchange-sync'` + externalId),
-so a repeat sync never double-books. Read-only keys only — write/trade/withdraw
-scopes are rejected client-side before any request is signed.
+so a repeat sync never double-books. Use read-only keys: Binance and Bybit report
+a key's rights, and the app refuses a key that may trade, transfer or withdraw
+before it reads anything else. The other exchanges do not report them; for every
+key the relay passes read endpoints only (policy above).
 
 ---
 
