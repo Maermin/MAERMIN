@@ -256,7 +256,7 @@ function InvestmentTracker() {
   // then flagged as not converted, never converted at a made-up rate).
   const knownFx = () => { const F = window.MaerminFxHistory; return (F && F.lastKnownRate && F.lastKnownRate()) || { rate: null, date: null }; };
   const [storedFx, setStoredFx] = useState(knownFx); // null once a live rate is in use
-  const [exchangeRate, setExchangeRate] = useState(storedFx.rate);
+  const [exchangeRate, setExchangeRate] = useState(() => storedFx.rate);
   const useKnownFx = () => { const k = knownFx(); setStoredFx(k); setExchangeRate(k.rate); return k.rate; };
   // True once this session fetched a live rate: until then the rate is an
   // older one, and savings plans never book with it.
