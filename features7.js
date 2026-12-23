@@ -117,7 +117,7 @@ function RealizedUnrealizedView({ transactions, portfolio, prices, theme, format
     // FIFO tab and the tax report (fees, per-date FX, splits).
     // Lots matched per portfolio, then one row per holding (the sum of the
     // portfolios in "All portfolios"; a single portfolio is unaffected).
-    const L = window.MaerminLedger.build(transactions, { exchangeRate: usdToEur, fxAt, perPortfolio: true });
+    const L = window.MaerminLedger.build(transactions.filter((tx) => tx.category !== 'options'), { exchangeRate: usdToEur, fxAt, perPortfolio: true });
     const bySymbol = {};
     L.list.forEach(g => {
       const k = g.key.split('|p:')[0];
@@ -126,6 +126,15 @@ function RealizedUnrealizedView({ transactions, portfolio, prices, theme, format
       e.realizedPnL += g.realizedGain;
       e.realizedCost += g.disposals.reduce((s, d) => s + d.costBasis, 0);
       e.sellRevenue += g.proceedsEUR;
+    });
+
+    // Options: per contract from the options engine (contract size, written
+    // options). Open ones have no market price here, so only closed ones count.
+    const OE = window.MaerminOptions;
+    (OE ? OE.optionLots(transactions, { exchangeRate: usdToEur, fxAt }) : []).forEach((c) => {
+      if (!c.disposals.length) return;
+      const sum = (k) => c.disposals.reduce((s, d) => s + d[k], 0);
+      bySymbol['options|' + c.symbol] = { symbol: c.symbol, symbolName: c.symbol, category: 'options', buyQueue: [], realizedPnL: sum('gain'), realizedCost: sum('costBasis'), sellRevenue: sum('proceeds') };
     });
 
     // Compute unrealized for remaining lots
@@ -144,7 +153,7 @@ function RealizedUnrealizedView({ transactions, portfolio, prices, theme, format
         totalPnL: e.realizedPnL + unrealizedPnL,
         hasSells: e.sellRevenue > 0
       };
-    }).filter(e => e.realizedCost > 0 || e.unrealizedCost > 0);
+    }).filter(e => e.hasSells || e.realizedCost > 0 || e.unrealizedCost > 0);
 
     const totalRealized   = results.reduce((s, e) => s + e.realizedPnL, 0);
     const totalUnrealized = results.reduce((s, e) => s + e.unrealizedPnL, 0);
@@ -170,7 +179,7 @@ function RealizedUnrealizedView({ transactions, portfolio, prices, theme, format
       h(UIC.Table, { rows: results, rowKey: (e) => e.sym, caption: __('ruTitle', 'Realised & unrealised P&L'), columns: [
         { key: 'pos', label: __('position', 'Position'), phone: 'title', render: (e) => h('span', { className: 'ui-asset__text' },
           h('span', { className: 'ui-asset__name' }, e.name), h('span', { className: 'ui-asset__sub' }, window.MaerminI18n.category(e.category))) },
-        { key: 'real', label: __('fifoRealizedPnl', 'Realised P&L'), align: 'right', phone: 'meta', render: (e) => pnl(e.realizedPnL, e.hasSells) },
+        { key: 'real', label: __('fifoRealizedPnl', 'Realised P&L'), align: 'right', phone: 'meta', render: (e) => pnl(e.realizedPnL, e.hasSells || e.realizedCost > 0) },
         { key: 'unreal', label: __('pdUnrealized', 'Unrealised P&L'), align: 'right', phone: 'meta', render: (e) => pnl(e.unrealizedPnL, e.remainingQty > 0.0001) },
         { key: 'total', label: __('ruTotalPnl', 'Total P&L'), align: 'right', phone: 'value', render: (e) => h('b', null, pnl(e.totalPnL, true)) }
       ] })));

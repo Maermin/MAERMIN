@@ -150,7 +150,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     });
 
     // ---- crypto 1.000 EUR Freigrenze (hard limit) ----
-    var cryptoUsed = num(input.realizedCryptoGainsYTD);
+    // The limit is tested on this year's gains, before carried losses (sec. 23
+    // (3) S.5 EStG); the pot below starts from what the losses leave.
+    var cryptoUsed = num(input.privateSaleGainsYTD != null ? input.privateSaleGainsYTD : input.realizedCryptoGainsYTD);
     var cryptoLimit = o.cryptoFreigrenze;
     var cryptoRemaining = cryptoLimit - cryptoUsed;
     if (cryptoUsed >= cryptoLimit) {
@@ -279,6 +281,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       realizedStockGainsYTD: stockG - num(cin.shares),
       realizedOtherGainsYTD: otherG - num(cin.other),
       realizedCryptoGainsYTD: (g && g.crypto ? g.crypto.netShortTermGains : 0) - num(cin.private),
+      privateSaleGainsYTD: g && g.crypto ? num(g.crypto.netShortTermGains) : 0,
       carriedLosses: { shares: num(cin.shares), other: num(cin.other), private: num(cin.private) },
       sparerpauschbetrag: g ? num(g.sparerpauschbetrag) : null,
       sparerpauschbetragUsed: g ? g.sparerpauschbetragUsed : 0
@@ -309,6 +312,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       today: (typeof window !== 'undefined' && window.MaerminUtils) ? window.MaerminUtils.todayISO() : (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO(),
       cryptoLots: cryptoLots,
       realizedCryptoGainsYTD: num(taxData.realizedCryptoGainsYTD),
+      privateSaleGainsYTD: taxData.privateSaleGainsYTD,
       realizedStockGainsYTD: num(taxData.realizedStockGainsYTD),
       realizedOtherGainsYTD: num(taxData.realizedOtherGainsYTD),
       sparerpauschbetrag: (taxData.sparerpauschbetrag != null && isFinite(parseFloat(taxData.sparerpauschbetrag)))

@@ -148,6 +148,65 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }).sort(function (a, b) { return a.expiry < b.expiry ? -1 : (a.expiry > b.expiry ? 1 : 0); });
   }
 
+  // ---- realised results and open lots (PURE) ---------------------------------
+  // FIFO per contract over the signed book: a purchase closes written contracts
+  // first, a sale closes bought ones first, the rest opens a position. Fees are
+  // spread over the contracts of their booking. A contract still open after its
+  // expiry day ended worthless (an exercise is booked as a closing trade).
+  // opts: { exchangeRate, fxAt, today, premiumAtReceipt }
+  //   premiumAtReceipt: German law - the premium of a written option is income
+  //   on the day it is received (sec. 20 (1) No. 11 EStG), buying it back
+  //   reduces the income of that later day. Otherwise the result of a written
+  //   option counts once, when it is closed or expires.
+  // Returns [{ symbol, underlying, contractSize, open: [{ date, qty, costEUR }] (bought only),
+  //            disposals: [{ date, openDate, qty, proceeds, costBasis, gain }] }]
+  function optionLots(transactions, opts) {
+    opts = opts || {};
+    var rate = parseFloat(opts.exchangeRate) || 0;
+    var today = opts.today || (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
+    var map = {};
+    (transactions || []).filter(function (tx) {
+      return tx && tx.category === CATEGORY && (tx.type === 'buy' || tx.type === 'sell') && num(tx.quantity) > 0 && validateOptionTx(tx).ok;
+    }).map(function (tx, i) { return { tx: tx, i: i, date: String(tx.date || '').slice(0, 10) }; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : a.i - b.i); })
+      .forEach(function (r) {
+        var tx = r.tx, key = contractKey(tx);
+        var c = map[key] || (map[key] = { symbol: contractSymbol(tx), underlying: String(tx.underlying).trim().toUpperCase(),
+          expiry: String(tx.expiry).slice(0, 10), contractSize: num(tx.contractSize) || DEFAULT_CONTRACT_SIZE, long: [], short: [], disposals: [] });
+        var qty = num(tx.quantity), left = qty, buy = tx.type === 'buy';
+        var premium = paidEUR(num(tx.price) || 0, tx, rate, opts.fxAt) * c.contractSize; // per contract
+        var fee = paidEUR(num(tx.fees) || 0, tx, rate, opts.fxAt) / qty;
+        var against = buy ? c.short : c.long;
+        while (left > 1e-9 && against.length) {
+          var lot = against[0], n = Math.min(left, lot.qty);
+          if (!buy) book(c, lot.date, r.date, n, premium - fee, lot.unit);
+          else if (opts.premiumAtReceipt) book(c, lot.date, r.date, n, 0, premium + fee);
+          else book(c, lot.date, r.date, n, lot.unit, premium + fee);
+          lot.qty -= n; left -= n;
+          if (lot.qty <= 1e-9) against.shift();
+        }
+        if (left <= 1e-9) return;
+        if (buy) c.long.push({ date: r.date, qty: left, unit: premium + fee });
+        else {
+          c.short.push({ date: r.date, qty: left, unit: premium - fee });
+          if (opts.premiumAtReceipt) book(c, r.date, r.date, left, premium - fee, 0);
+        }
+      });
+    function book(c, openDate, date, n, proceeds, cost) {
+      c.disposals.push({ date: date, openDate: openDate, qty: n, proceeds: proceeds * n, costBasis: cost * n, gain: (proceeds - cost) * n });
+    }
+    return Object.keys(map).map(function (k) {
+      var c = map[k];
+      if (c.expiry < today) {
+        c.long.forEach(function (l) { book(c, l.date, c.expiry, l.qty, 0, l.unit); });
+        if (!opts.premiumAtReceipt) c.short.forEach(function (l) { book(c, l.date, c.expiry, l.qty, l.unit, 0); });
+        c.long = [];
+      }
+      return { symbol: c.symbol, underlying: c.underlying, contractSize: c.contractSize, disposals: c.disposals,
+        open: c.long.map(function (l) { return { date: l.date, qty: l.qty, costEUR: l.qty * l.unit }; }) };
+    });
+  }
+
   // ---- per-position market metrics (PURE) ----------------------------------------------
   // underlyingPriceEUR: current price of the underlying in EUR (the app's
   // canonical price map), or null when unknown. opts.exchangeRate converts the
@@ -158,7 +217,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var now = opts.now ? new Date(opts.now) : new Date();
     var expiryDate = new Date(pos.expiry + 'T23:59:59Z');
     var daysToExpiry = Math.ceil((expiryDate.getTime() - now.getTime()) / 86400000);
-    var expired = daysToExpiry < 0;
+    var expired = now.getTime() > expiryDate.getTime();
     var status = pos.side === 'closed' ? 'closed' : (expired ? 'expired' : 'open');
 
     var strikeEUR = toEUR(pos.strike, pos.strikeCurrency, parseFloat(opts.exchangeRate) || 0);
@@ -178,7 +237,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       // for longs and the favourable one for shorts — label it estimated.
       estPnlEUR = pos.netPremiumEUR;
     }
-    if (pos.side === 'closed') { intrinsicValueEUR = 0; estPnlEUR = pos.netPremiumEUR; }
+    // Closed, or expired (then worthless, as in the tax report): the result is
+    // fixed and no longer follows the share price.
+    if (pos.side === 'closed' || expired) { intrinsicValueEUR = 0; estPnlEUR = pos.netPremiumEUR; }
 
     return {
       status: status,
@@ -277,7 +338,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         stats.expiringSoon.length ? kpi(__('opExpiring30', 'Expiring in 30d'), String(stats.expiringSoon.length), 'warning') : null),
       e(UIC.Table, { columns: columns, rows: stats.rows, rowKey: function (r) { return r.position.key; }, caption: t.optionsTitle || 'Options' }),
       e('p', { className: 'ui-note' },
-        __('opFootnote', 'Valuation is intrinsic-only (no time value, no Greeks): an estimate from the current underlying price, not a market quote. Options are tracked separately and are not part of the portfolio value or tax figures. Not investment advice.')));
+        __('opFootnote', 'Valuation is intrinsic-only (no time value, no Greeks): an estimate from the current underlying price, not a market quote. Options are tracked separately and are not part of the portfolio value; their realised results count in the tax report. Not investment advice.')));
   }
 
   var api = {
@@ -287,6 +348,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     contractKey: contractKey,
     validateOptionTx: validateOptionTx,
     buildOptionPositions: buildOptionPositions,
+    optionLots: optionLots,
     positionMetrics: positionMetrics,
     computeStats: computeStats,
     hasOptionTransactions: hasOptionTransactions,
