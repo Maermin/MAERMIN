@@ -37,8 +37,10 @@ No dev server is needed — open `index.html` directly, or serve the folder.
 ## Adding a module
 
 1. Create `your-module.js` using the IIFE + dual-export pattern.
-2. Add a `<script src="your-module.js">` tag in `index.html` in the right order
-   (the web build picks it up automatically from there).
+2. Add a `<script defer src="your-module.js"></script>` tag in `index.html` in the
+   right order (the web build picks it up automatically from there). `defer` lets
+   the browser load all files in parallel and run them in order; code that needs a
+   later module at start waits for `DOMContentLoaded`.
 3. If it persists new data, add the key to `storage.js` `SENSITIVE_KEYS` (if
    sensitive) and consider a `migrations.js` entry.
 

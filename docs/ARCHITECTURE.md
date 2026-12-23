@@ -31,7 +31,10 @@ This dual export is what lets the pure logic be unit-tested under Node
 CDN using `React.createElement` (no JSX, no TypeScript)**.
 
 Scripts load in a fixed order in `index.html`; `build.mjs` reads that order, so
-**adding a module = adding one `<script>` tag** (and it's automatically bundled).
+**adding a module = adding one `<script defer>` tag** (and it's automatically bundled).
+`defer` matters: next to a CSP `<meta>` tag Chrome loads blocking scripts one after
+another; deferred ones load in parallel and still run in order
+(`test/script-loading.test.js`).
 
 ---
 
