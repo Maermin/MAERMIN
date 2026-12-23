@@ -266,7 +266,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           name: s.name || s.symbolName || symbol,
           shares: shares,
           income: income,
-          historyYield: price > 0 ? d.annualDividend / price : null,
+          historyYield: price > 0 ? income / shares / price : null, // both in EUR
           annualDividend: d.annualDividend,
           growthRate: num(d.growthRate),
           yearsOfGrowth: num(d.yearsOfGrowth)

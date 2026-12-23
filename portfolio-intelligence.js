@@ -733,6 +733,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         var data = svc.getPortfolioDividendData(portfolio, prices) || {};
         var stocks = (portfolio && portfolio.stocks) || [];
         var annual = 0, value = 0, gW = 0, gWsum = 0;
+        // Dividends are in the payer's currency, prices in EUR.
+        var U = w.MaerminUtils;
+        var dpsEUR = function (x) { return U && U.toEUR ? U.toEUR(x.annualDividend, x.currency || 'USD', opts.exchangeRate) : x.annualDividend; };
         var traps = [];
         var payerIncome = {};
         stocks.forEach(function (s) {
@@ -744,10 +747,10 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           value += posVal;
           var d = data[sym];
           if (d && d.annualDividend > 0) {
-            var inc = shares * d.annualDividend;
+            var dps = dpsEUR(d), inc = shares * dps;
             annual += inc;
             payerIncome[sym] = (payerIncome[sym] || 0) + inc;
-            var posYield = px > 0 ? (d.annualDividend / px) * 100 : 0;
+            var posYield = px > 0 ? (dps / px) * 100 : 0;
             var growth = num(d.growthRate);
             if (growth != null) { gW += (growth * 100) * inc; gWsum += inc; }
             var cutRisk = (growth != null && growth < 0);
@@ -764,7 +767,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
             var shares2 = parseFloat(s.amount || 0) || 0;
             var d2 = data[sym2];
             if (!d2 || !(d2.annualDividend > 0) || shares2 <= 0) return;
-            var inc2 = shares2 * d2.annualDividend;
+            var inc2 = shares2 * dpsEUR(d2);
             totalIncome += inc2;
             var gr = num(d2.growthRate);
             if (gr != null && gr < 0) riskIncome += inc2;

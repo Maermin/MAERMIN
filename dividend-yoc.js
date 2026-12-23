@@ -65,7 +65,18 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     };
   }
 
+  // Yearly dividend per share of a service record in EUR, at today's rate of the
+  // payer's currency.
+  function dpsEUR(d, usdToEur) {
+    if (!d) return 0;
+    var U = typeof window !== 'undefined' && window.MaerminUtils;
+    var dps = num(d.annualDividend), cur = d.currency || 'USD';
+    if (cur === 'EUR') return dps;
+    return U && U.toEUR ? U.toEUR(dps, cur, usdToEur) : dps * usdToEur;
+  }
+
   var api = {
+    dpsEUR: dpsEUR,
     netShares: netShares, costBasisFIFO: costBasisFIFO,
     yieldOnCost: yieldOnCost
   };
@@ -114,16 +125,11 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
 
         var rows = Object.keys(lotsBySym).map(function (s) {
           var d = divData[s];
-          var annualDps = d ? num(d.annualDividend) : 0;
-          // DPS is in the payer's currency: only USD payers are converted
-          // (EUR payers such as ALV.DE were multiplied by the USD rate).
-          var annualDpsEUR = (d && d.currency === 'EUR') ? annualDps : annualDps * rate;
+          var annualDpsEUR = API.dpsEUR(d, rate);
           var yoc = API.yieldOnCost({ lots: lotsBySym[s], annualDpsEUR: annualDpsEUR });
           return { symbol: s, yoc: yoc, annualDpsEUR: annualDpsEUR };
         }).filter(function (r) { return r.yoc.shares > 0 && r.annualDpsEUR > 0; })
           .sort(function (a, b) { return b.yoc.yocPct - a.yoc.yocPct; });
-
-        function num(x) { var n = parseFloat(x); return isFinite(n) ? n : 0; }
 
         if (!rows.length) {
           return e(UIC.Card, { className: 'ui-yoc', headingLevel: 'h3', title: t.yocTitle || 'Yield on cost' },

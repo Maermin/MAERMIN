@@ -3376,11 +3376,11 @@ function InvestmentTracker() {
             if (res.ok) {
               const data = await res.json();
               if (!data.error && data.dividendRate > 0) {
-                annualPerShare = data.dividendRate;
-                ppy = (data.lastDividendValue > 0)
-                  ? Math.max(1, Math.min(12, Math.round(data.dividendRate / data.lastDividendValue))) : 4;
+                const div = window.DividendDataService.dividendInMajor(data); // pounds, also for a share quoted in pence
+                annualPerShare = div.annual;
+                ppy = div.last > 0 ? Math.max(1, Math.min(12, Math.round(div.annual / div.last))) : 4;
                 exDate = data.exDividendDate || null;
-                currency = data.currency || 'USD';
+                currency = div.currency;
                 dbg(`[DIV] Fundamentals ${sym}: ${annualPerShare}/yr, ppy: ${ppy}, ex: ${exDate}`);
               }
             }
