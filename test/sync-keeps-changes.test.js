@@ -120,6 +120,9 @@ const otherEdits = (d) => {
   ok('and the saved form reaches the other device', ids((await s.data()).transactions) === '1(q50),3,4,5', ids((await s.data()).transactions));
 
   busy = true;
+  pageSet(page.list.concat([T(6)]));
+  r = await Sync.sync();
+  ok('nothing to change here: the sync does not wait for the form', !r.waiting && Sync.getState().rev === s.rev && Sync.getState().lastSyncAt > 0, r);
   await s.other((d) => { d.maermin_notes = '{"from":"B"}'; });
   await Sync.sync();
   Sync.dropWaiting && Sync.dropWaiting(); // the vault is locked with the form still open

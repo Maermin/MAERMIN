@@ -649,6 +649,12 @@
   }
   // The listeners of 'before-apply' write what the open page still holds; the
   // listeners of 'applied' read the new data. Nothing else runs in between.
+  // Would storing the result change something the app shows? If not, there is no
+  // reason to wait for an open form.
+  function showsChange(w) {
+    var data = rebase(buildSnapshot().data, w.from.data, w.target.data).data;
+    return Object.keys(data).some(function (k) { return k !== TX_META_KEY && lsGet(k) !== String(data[k]); });
+  }
   function apply(w) {
     var merge = function () { return rebase(buildSnapshot().data, w.from.data, w.target.data); };
     var r = merge();
@@ -706,7 +712,7 @@
     }).then(function (done) {
       var result = done.result;
       if (!Vault.isUnlocked()) throw new Error('locked');
-      if (!gateOpen()) {
+      if (!gateOpen() && showsChange(done)) {
         _waiting = done; pollGate();
         result.waiting = true; result.appliedLocal = false;
         return result;
