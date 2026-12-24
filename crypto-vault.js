@@ -13,7 +13,7 @@
 //   - AES-256-GCM authenticated encryption (tamper-evident).
 //   - A "wrap check" so a wrong password is rejected without ever storing the
 //     password or its hash (replaces the SHA-256 secret in auth.js).
-//   - Idle auto-lock that wipes the key from memory.
+//   - Idle auto-lock that wipes the key from memory; time asleep counts.
 //   - Passkey-ready API (enrollPasskey / unlockWithPasskey) using the WebAuthn
 //     PRF extension as progressive enhancement — no-ops when unsupported.
 //
@@ -484,7 +484,12 @@
   function lockSettled() { return _lockSettled; }
 
   // ---- idle auto-lock ------------------------------------------------------
+  // Timers stand still while the computer sleeps or the browser freezes the tab.
+  // So the clock decides: a short timer compares it with the last activity, and
+  // so does every sign that the user is back, before it counts as activity.
+  var LOCK_CHECK_MS = 5000;
   var _lockTimer = null;
+  var _lastActivity = 0;
   var _autoLockMs = 15 * 60 * 1000;
   var _lockListeners = [];
   var _activityBound = false;
@@ -496,28 +501,43 @@
     return Promise.all(pending);
   }
 
-  function touch() {
+  /** Locks when the time is up, otherwise plans the next look. */
+  function checkIdle() {
     if (!_key || !_autoLockMs) return;
+    var now = Date.now();
+    if (now < _lastActivity) _lastActivity = now; // the clock was set back
+    var left = _autoLockMs - (now - _lastActivity);
+    if (left <= 0) { lock(); return; }
     if (_lockTimer) clearTimeout(_lockTimer);
-    _lockTimer = setTimeout(function () { lock(); }, _autoLockMs);
+    _lockTimer = setTimeout(checkIdle, Math.min(left, LOCK_CHECK_MS));
+  }
+  function restartIdle() { _lastActivity = Date.now(); checkIdle(); }
+  function touch() {
+    checkIdle();
+    if (_key) _lastActivity = Date.now();
   }
   function startAutoLock(ms) {
     _autoLockMs = typeof ms === 'number' ? ms : _autoLockMs;
     if (typeof document === 'undefined') return; // Node / headless
     if (!_activityBound) {
       ['mousedown', 'keydown', 'touchstart', 'visibilitychange'].forEach(function (ev) {
-        document.addEventListener(ev, touch, { passive: true });
+        // capture: lock before the app acts on the input
+        document.addEventListener(ev, touch, { passive: true, capture: true });
       });
+      document.addEventListener('resume', checkIdle);
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        ['focus', 'pageshow'].forEach(function (ev) { window.addEventListener(ev, checkIdle); });
+      }
       _activityBound = true;
     }
-    touch();
+    restartIdle();
   }
   function stopAutoLock() { if (_lockTimer) { clearTimeout(_lockTimer); _lockTimer = null; } }
   function configureAutoLock(ms) {
     _autoLockMs = ms;
     var meta = readMeta();
     if (meta) { meta.autoLockMs = ms; meta.updatedAt = Date.now(); writeMeta(meta); }
-    if (_key) touch();
+    if (_key) restartIdle();
   }
 
   // ---- passkeys (progressive enhancement) ----------------------------------
