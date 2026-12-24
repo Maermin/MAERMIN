@@ -366,7 +366,7 @@
   // SEC-007: each record is bound to what it is (AES-GCM associated data), so a
   // record put under another name fails to decrypt. Manifest v2 = every record
   // is in that format; older (v1) records are read until they are rewritten.
-  var CTX_BLOB = 'blob', CTX_MANIFEST = 'manifest';
+  var CTX_BLOB = 'blob', CTX_MANIFEST = 'manifest', CTX_SETTINGS = 'backup-settings';
   function recCtx(name) { return 'rec:' + name; }
   var MANIFEST_V = 2;
   // SEC-017: a key rotation stages the new data next to the old one; the vault
@@ -714,6 +714,36 @@
   // import-export-engine.js for a non-encrypted escape hatch.
   function metaKeyName() { return (Vault && Vault.META_KEY) || 'maermin_vault_meta'; }
 
+  // Settings are not financial data and stay plaintext on the device, but tax
+  // country, tax settings and the like decide what the figures say. The backup
+  // carries them in an encrypted part of its own (`settings`, optional): files
+  // without it, and app versions that do not know it, work as before. Which keys
+  // these are follows from the full backup's list (backup-engine.js).
+  function settingKeys() {
+    var B = window.MaerminBackup;
+    return ((B && B.KEYS) || []).filter(function (k) { return !isSensitive(k) && !INFRA_KEYS[k]; });
+  }
+  function readSettings() {
+    var out = {};
+    settingKeys().forEach(function (k) {
+      var v = (nativeGet || Storage.prototype.getItem).call(window.localStorage, k);
+      if (v !== null && v !== undefined) out[k] = v;
+    });
+    return out;
+  }
+  // keep: the device's settings win, only missing ones are added. Otherwise a
+  // setting the backup does not have goes back to its default, except display.
+  function writeSettings(settings, keep) {
+    var ls = window.localStorage, display = (window.MaerminBackup && window.MaerminBackup.DISPLAY_KEYS) || [];
+    settingKeys().forEach(function (k) {
+      var has = typeof settings[k] === 'string';
+      try {
+        if (has && !(keep && (nativeGet || Storage.prototype.getItem).call(ls, k) !== null)) (nativeSet || Storage.prototype.setItem).call(ls, k, settings[k]);
+        else if (!has && !keep && display.indexOf(k) === -1) (nativeRemove || Storage.prototype.removeItem).call(ls, k);
+      } catch (e) { /* the bookings are restored; keep going */ }
+    });
+  }
+
   function exportEncryptedBackup() {
     var ls = window.localStorage;
     var metaRaw = (nativeGet || Storage.prototype.getItem).call(ls, metaKeyName());
@@ -727,7 +757,9 @@
       return blobP.then(function (blob) {
         var meta;
         try { meta = JSON.parse(metaRaw); } catch (e) { meta = null; }
-        return { format: 'maermin-vault-backup', v: 1, exportedAt: Date.now(), meta: meta, blob: blob };
+        var out = { format: 'maermin-vault-backup', v: 1, exportedAt: Date.now(), meta: meta, blob: blob };
+        if (!Vault || !Vault.isUnlocked() || !settingKeys().length) return out; // locked: no key to encrypt them with
+        return Vault.encryptJSON(readSettings(), CTX_SETTINGS).then(function (env) { out.settings = env; return out; });
       });
     });
   }
@@ -740,14 +772,21 @@
   }
 
   // Open a backup file with its password or recovery code. Changes nothing.
-  // Resolves { exportedAt, data (storage key -> string), handle }; rejects
-  // 'bad-backup' or 'bad-password'.
+  // Resolves { exportedAt, data (storage key -> string), settings (the same, or
+  // null when the file has none or they cannot be read: settingsDamaged),
+  // handle }; rejects 'bad-backup' or 'bad-password'.
   function openEncryptedBackup(obj, secret) {
     if (backupProblem(obj)) return Promise.reject(new Error('bad-backup'));
     return Vault.openMeta(obj.meta, secret).then(function (handle) {
       return handle.decryptJSON(obj.blob, CTX_BLOB).then(function (data) {
         if (!data || typeof data !== 'object') throw new Error('bad-backup');
-        return { exportedAt: obj.exportedAt, data: data, handle: handle };
+        var res = { exportedAt: obj.exportedAt, data: data, settings: null, settingsDamaged: false, handle: handle };
+        if (obj.settings === undefined) return res;
+        // damaged settings must not keep the bookings from being restored
+        return Promise.resolve().then(function () { return handle.decryptJSON(obj.settings, CTX_SETTINGS); }).then(function (st) {
+          if (st && typeof st === 'object') res.settings = st; else res.settingsDamaged = true;
+          return res;
+        }, function () { res.settingsDamaged = true; return res; });
       }, function () { throw new Error('bad-backup'); });
     });
   }
@@ -758,7 +797,8 @@
   // current vault stays as it is, whatever fails. Afterwards this page holds no
   // data and saves nothing: reload.
   // Older data goes through the (idempotent) migrations again at the next start.
-  function importEncryptedBackup(obj, secret) {
+  // opts.keepSettings: settings of this device win over the backup's.
+  function importEncryptedBackup(obj, secret, opts) {
     if (backupProblem(obj)) return Promise.reject(new Error('bad-backup'));
     var ls = window.localStorage;
     var native = function (k, v) { (nativeSet || Storage.prototype.setItem).call(ls, k, v); };
@@ -775,7 +815,10 @@
       return openEncryptedBackup(obj, secret).then(function (b) {
         var data = {};
         Object.keys(b.data).forEach(function (k) { if (isSensitive(k) && typeof b.data[k] === 'string') data[k] = b.data[k]; });
-        return replaceStore(b.handle, function () { return data; }, function () {}, switched);
+        return replaceStore(b.handle, function () { return data; }, function () {}, function () {
+          switched();
+          if (b.settings) writeSettings(b.settings, !!(opts && opts.keepSettings));
+        });
       }).then(function () { return true; });
     }
     // Without a password the file cannot be checked. The new data is stored

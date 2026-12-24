@@ -132,6 +132,10 @@
     'maermin_kap_foreign'
   ];
 
+  // How the app looks, not what it calculates: an encrypted restore keeps the
+  // device's own choice when the backup has none (storage.js).
+  var DISPLAY_KEYS = ['theme', 'currency', 'privacyMode', 'maermin_language', 'maermin_ui_mode', 'maermin_dashboard_layout'];
+
   function defaultStore() {
     return (typeof localStorage !== 'undefined') ? localStorage : null;
   }
@@ -214,6 +218,7 @@
     FORMAT: FORMAT,
     VERSION: VERSION,
     KEYS: KEYS,
+    DISPLAY_KEYS: DISPLAY_KEYS,
     snapshot: snapshot,
     isFullBackup: isFullBackup,
     restore: restore,
