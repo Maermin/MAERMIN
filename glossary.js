@@ -10,7 +10,8 @@
 //   TERMS: { id: { title(), text() } }        entry(id) -> { title, text } | null
 //   Term({ id, children })  the label plus its "?" button and popover
 // The popover is a portal on <body> with position: fixed, so a card's
-// overflow never clips it; Escape, a click outside, scrolling or resizing
+// overflow never clips it. It follows its button; Escape, a click outside or
+// scrolling the button out of the window
 // close it, and focus returns to the button. The "?" is drawn by CSS, so the
 // label's text is unchanged for screen readers and tests.
 // Pure parts tested in test/glossary.test.js.
@@ -68,15 +69,25 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     function toggle(ev) {
       ev.stopPropagation(); ev.preventDefault();                          // a clickable tile must not navigate
       if (pos) { close(false); return; }
+      setPos(place());
+    }
+    // Below the button, inside the window.
+    function place() {
       var r = btnRef.current.getBoundingClientRect();
       var w = Math.min(300, window.innerWidth - 32);
-      setPos({ top: Math.round(r.bottom + 6), left: Math.round(Math.max(16, Math.min(r.left, window.innerWidth - w - 16))), width: w });
+      return { top: Math.round(r.bottom + 6), left: Math.round(Math.max(16, Math.min(r.left, window.innerWidth - w - 16))), width: w };
     }
     React.useEffect(function () {
       if (!pos) return undefined;
       function onKey(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); close(true); } }
       function onDown(ev) { if (popRef.current && popRef.current.contains(ev.target)) return; if (btnRef.current && btnRef.current.contains(ev.target)) return; close(false); }
-      function onMove() { close(false); }
+      // The page also scrolls by itself while content loads, so the popover
+      // follows its button and closes once the button has left the window.
+      function onMove() {
+        var r = btnRef.current && btnRef.current.getBoundingClientRect();
+        if (!r || r.bottom < 0 || r.top > window.innerHeight) { close(false); return; }
+        setPos(place());
+      }
       document.addEventListener('keydown', onKey, true);
       document.addEventListener('mousedown', onDown, true);
       document.addEventListener('touchstart', onDown, true);
@@ -89,7 +100,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         window.removeEventListener('scroll', onMove, true);
         window.removeEventListener('resize', onMove);
       };
-    }, [pos]);
+    }, [!!pos]);
     if (!e) return h(React.Fragment, null, props.children);
     var pop = pos && window.ReactDOM && window.ReactDOM.createPortal
       ? window.ReactDOM.createPortal(h('div', {
