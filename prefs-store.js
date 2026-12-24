@@ -73,12 +73,14 @@
     lsSet(SPEC[name].key, value);
     if (_store) { var p = {}; p[name] = value; _store.setState(p); }
   }
+  // Read again what was written past this store (sync, sync-engine.js).
+  function refresh() { if (_store) _store.setState(loadFrom(lsGet)); }
   function getState() { return _store ? _store.getState() : loadFrom(lsGet); }
   function subscribe(fn) { return _store ? _store.subscribe(fn) : function () {}; }
 
   var api = {
     SPEC: SPEC, loadFrom: loadFrom,
-    get: get, set: set, getState: getState, subscribe: subscribe,
+    get: get, set: set, refresh: refresh, getState: getState, subscribe: subscribe,
     store: _store
   };
   if (typeof window !== 'undefined') window.MaerminPrefs = api;

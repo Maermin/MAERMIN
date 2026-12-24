@@ -5291,7 +5291,7 @@ function __maerminBindLifecycle() {
       window.MaerminSync.onChange((ev) => {
         if (!ev) return;
         if (ev.type === 'before-apply') __maerminSettle();
-        else if (ev.type === 'applied') { if (__maerminMounted && ev.changed) ReactDOM.flushSync(__maerminRender); }
+        else if (ev.type === 'applied') { if (ev.changed && window.MaerminPrefs) window.MaerminPrefs.refresh(); if (__maerminMounted && ev.changed) ReactDOM.flushSync(__maerminRender); }
         else if (ev.type === 'done') __maerminSyncConflicts(ev.result && ev.result.conflicts);
         else if (ev.type === 'conflicts') __maerminSyncConflicts(ev.conflicts);
         else if (ev.type === 'error') __maerminOlderCopy(ev.error);
