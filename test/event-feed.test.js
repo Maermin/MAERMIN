@@ -100,6 +100,17 @@ const EF = require('../event-feed.js');
   ok('ICS: lines fold at 75 octets without splitting a character, and unfold to the original', lines.every((l) => octets(l) <= 75) && unfolded.includes('SUMMARY:Steuererklärung ' + 'ä'.repeat(60)) && !/�/.test(Buffer.from(ics, 'utf8').toString('utf8')), lines.filter((l) => octets(l) > 75));
   ok('ICS: one VEVENT per event, empty description left out', (ics.match(/BEGIN:VEVENT/g) || []).length === 2 && (ics.match(/DESCRIPTION:/g) || []).length === 1);
 
+  console.log('raises and cuts (F-09):');
+  {
+    const q = (last) => ['2025-12-15', '2026-03-16', '2026-06-15', '2026-09-15'].map((date, i) => ({ date, amount: i === 3 ? last : 1 }));
+    const rows = EF.payoutChanges({ UP: { currency: 'USD', dividends: q(1.1) }, DOWN: { currency: 'EUR', dividends: q(0.5).map((d, i) => (i === 3 ? { date: '2026-09-20', amount: 0.5 } : d)) }, SAME: { currency: 'USD', dividends: q(1) },
+      'UK.L': { currency: 'GBp', dividends: q(1.2) }, FAIL: { failed: true }, OLD: { currency: 'USD' } }, '2026-10-01');
+    ok('newest first; unchanged, failed and unknown payers are left out', rows.map((r) => r.symbol).join() === 'DOWN,UK.L,UP', JSON.stringify(rows));
+    ok('up, down and the currency', rows[0].pct < 0 && rows[2].pct > 0 && rows[2].currency === 'USD');
+    ok('UK shares: no amounts (pence and pounds are mixed at the source)', rows[1].currency === null && Math.abs(rows[1].pct - 0.2) < 1e-9);
+    ok('nothing loaded: nothing', EF.payoutChanges(null, '2026-10-01').length === 0);
+  }
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);
 })();

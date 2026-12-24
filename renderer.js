@@ -3598,8 +3598,16 @@ function InvestmentTracker() {
             const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || d); } catch (e) { return JSON.parse(d); } };
             const CA = window.MaerminCorporateActions;
             return {
-              theme: currentTheme, workerUrl: marketWorker, privacy: privacyMode, money: moneyInEUR,
+              theme: currentTheme, workerUrl: viewWorkerUrl, privacy: privacyMode, money: moneyInEUR,
               held: ((portfolio && portfolio.stocks) || []).filter((s) => (parseFloat(s.amount) || 0) > 0).map((s) => s.symbol).filter(Boolean),
+              // funds pay a different amount almost every time: only shares can raise or cut
+              payers: ((portfolio && portfolio.stocks) || []).filter((s) => {
+                const sym = String(s.symbol || '').toUpperCase(), LT = window.MaerminLookThrough;
+                const GT = window.TaxCalculationEngine && window.TaxCalculationEngine.GermanTax;
+                let types = {};
+                try { types = (GT && GT.loadFundTypes && GT.loadFundTypes()) || {}; } catch (e) {}
+                return sym && (parseFloat(s.amount) || 0) > 0 && !(types[sym] && types[sym] !== 'none') && !(LT && LT.isFundCandidate && LT.isFundCandidate(sym, s.name));
+              }).map((s) => s.symbol),
               watched: (read('maermin_watchlist', '[]') || []).map((w) => w && w.symbol).filter(Boolean),
               input: Object.assign({}, pushCtx().input, { jurisdiction: taxJurisdiction }),
               plans: read('maermin_savings_plans', '[]') || [],

@@ -10,6 +10,9 @@
 //   - tax dates: Vorabpauschale debit, crypto lots turning tax-free, the IRA
 //     deadline, the yearly return deadline (DE, AT, US);
 //   - ECB and Fed rate decisions (published schedules, below).
+// Above it the view names held shares that lately paid more or less per share
+// than before (F-09, MaerminDividendHistory.changes): from the ex-date on, so
+// before the money arrives.
 // `toICS` writes the same events as an RFC 5545 calendar file. Everything is
 // built on this device; the file is only a download.
 // Node-tested in test/event-feed.test.js.
@@ -229,7 +232,18 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       epsEstimate: j.epsEstimate, exDividendDate: j.exDividendDate || null, dividendDate: j.dividendDate || null };
   }
 
-  // props: { theme, workerUrl, held: [sym], watched: [sym], input (dividends, vap, crypto, ira, jurisdiction), plans, splits, privacy }
+  // Raises and cuts of the last 120 days, newest first. `rows`: symbol → Worker answer.
+  function payoutChanges(rows, today) {
+    var DH = W.MaerminDividendHistory || require('./dividend-history.js'), out = [];
+    Object.keys(rows || {}).forEach(function (s) {
+      var r = rows[s], c = r && Array.isArray(r.dividends) ? DH.changes(r.dividends, { today: today, days: 120 }) : null;
+      // pence (GBp) or pounds: the source mixes them, so UK amounts are left out and the percentage stays
+      if (c) out.push(Object.assign({ symbol: s, currency: /^GB/i.test(r.currency || '') ? null : r.currency || null }, c));
+    });
+    return out.sort(function (a, b) { return a.date > b.date ? -1 : a.date < b.date ? 1 : a.symbol < b.symbol ? -1 : 1; });
+  }
+
+  // props: { theme, workerUrl, payers: [sym] (held shares, no funds), held: [sym], watched: [sym], input (dividends, vap, crypto, ira, jurisdiction), plans, splits, privacy }
   function View(props) {
     var React = W.React;
     if (!React) return null;
@@ -267,6 +281,18 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       return function () { dead = true; };
     }, [key, base]);
 
+    var payers = (props.payers || []).map(upper).slice(0, LOAD_MAX), payKey = payers.join(',');
+    var s4 = useState(null); var paid = s4[0], setPaid = s4[1]; // { rows, known } once loaded
+    useEffect(function () {
+      var DH = W.MaerminDividendHistory, dead = false;
+      setPaid(null);
+      if (!base || !payers.length || !DH) return undefined;
+      DH.loadMarket(base, payers).then(function (rows) {
+        if (!dead) setPaid({ rows: payoutChanges(rows, window.MaerminUtils.todayISO()), known: payers.filter(function (s) { return rows[s] && Array.isArray(rows[s].dividends) && rows[s].dividends.length; }).length });
+      });
+      return function () { dead = true; };
+    }, [payKey, base]);
+
     var inp = props.input || {};
     var money = props.money || function (v, cur) { return I ? I.money(v, cur || 'EUR') : fmt2(v); };
     var numF = function (v, d) { return I ? I.num(v, d) : Number(v).toFixed(d); };
@@ -296,6 +322,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         e('p', { className: 'ui-view__lead' },
           __('evfIntro', 'The next 120 days for what you hold and watch: earnings, ex-dates and payments, splits, savings plans, tax dates and central-bank decisions. The calendar file stays on this device until you import it somewhere; amounts are left out unless you tick the box.')),
         e('div', { className: ['ui-panel-tools', 'ui-panel-tools--flush'].join(' ') },
+          W.MaerminDemoFixtures && W.MaerminDemoFixtures.badge ? W.MaerminDemoFixtures.badge(React, props.theme, props.workerUrl) : null,
           e('label', { className: 'ui-check' },
             e('input', { type: 'checkbox', 'data-testid': 'evf-ics-amounts', checked: icsAmounts, disabled: !!props.privacy, onChange: function (ev) { setIcsAmounts(ev.target.checked); } }),
             __('evfIcsAmounts', 'Amounts in the file')),
@@ -306,6 +333,16 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       load.state === 'noworker' ? warnNote(__('evfNoWorker', 'Earnings, ex-dates and pay dates come through your Worker (API Settings). Everything else is shown without one.')) : null,
       load.state === 'old' ? warnNote(__('evfOldWorker', 'Your Worker has no earnings route yet. Redeploy it (API Settings) for earnings and ex-dates.')) : null,
       load.state === 'loading' ? window.MaerminUtils.loadingNote(__('evfLoading', 'Loading dates for {n} symbols…', { n: syms.length }), 'evf-loading') : null,
+      paid && paid.known ? e(UIC.Card, { 'data-testid': 'evf-changes', headingLevel: 'h3', className: paid.rows.length ? 'ui-card--table' : '', title: __('evfChanges', 'Higher and lower dividends'),
+        subtitle: __('evfChangesSub', 'Shares you hold, last 120 days, from the ex-date on') },
+        paid.rows.length ? e('ul', { className: 'ui-evf' }, paid.rows.map(function (c) {
+          var pct = I.pct(Math.abs(c.pct) * 100, 1), per = function (v) { return I.num(v, { min: 2, max: 4 }); };
+          return e('li', { key: c.symbol, className: 'ui-evf__row', 'data-testid': 'evf-change', 'data-symbol': c.symbol },
+            e('span', { className: ['ui-evf__date', 'num'].join(' ') }, dayLabel(c.date)),
+            e('span', { className: 'ui-evf__main' },
+              e('b', { className: c.pct > 0 ? 'tone-gain' : 'tone-loss' }, c.pct > 0 ? __('evfMore', '{sym} pays {pct} more per share', { sym: c.symbol, pct: pct }) : __('evfLess', '{sym} pays {pct} less per share', { sym: c.symbol, pct: pct })),
+              e('span', null, [c.currency ? __('evfFromTo', '{a} before, now {b} {cur}', { a: per(c.from), b: per(c.to), cur: c.currency }) : '', c.special ? __('evfSpecial', 'This may include a special dividend.') : ''].filter(Boolean).join(' · '))));
+        })) : e('p', { className: 'ui-muted' }, __('evfNoChange', 'No change of 1% or more.'))) : null,
       !list.length && load.state !== 'loading' ? e(UIC.EmptyState, { text: __('evfEmpty', 'Nothing in the next 120 days for the selected types.') }) : null,
       months.length ? e(UIC.Card, { className: 'ui-card--table', 'data-testid': 'evf-list' },
         e('ul', { className: 'ui-evf' }, months.map(function (m) {
@@ -324,7 +361,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         __('evfSource', 'Dates: Yahoo Finance (personal use), your dividend schedule and savings plans, the ECB and Fed meeting calendars. Expected dates can move.')));
   }
 
-  var api = { build: build, toICS: toICS, fold: fold, rollWeekend: rollWeekend, MACRO: MACRO, KINDS: KINDS, View: View };
+  var api = { build: build, toICS: toICS, fold: fold, rollWeekend: rollWeekend, payoutChanges: payoutChanges, MACRO: MACRO, KINDS: KINDS, View: View };
   if (typeof window !== 'undefined') window.MaerminEventFeed = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
