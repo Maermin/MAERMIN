@@ -34,6 +34,10 @@ const { GC_KEYS, ST_KEYS, REQ, ACC, STACC, seen, upstream } = require('./aggrega
   ok('token', tok === 'ACCESS');
   const insts = await AG.gcInstitutions(tok, 'DE', relay);
   ok('banks of a country', insts.length === 2 && insts[1].name === 'DKB');
+  for (const bad of ['javascript:alert(1)', 'http://bank.example', '']) {
+    const err = await AG.gcLink('t', 'X', 'https://a.example/', async () => ({ id: '1', link: bad })).then(() => null, (e) => e);
+    ok('GoCardless: a link that is not https is refused (' + (bad || 'empty') + ')', !!err && err.code === 'upstream', err && err.code);
+  }
   const link = await AG.gcLink(tok, 'DKB_BYLADEM1', 'https://maermin.github.io/MAERMIN/', relay);
   ok('a requisition with the bank\'s approval link', link.requisitionId === REQ && /DKB_BYLADEM1$/.test(link.link), link);
   const stat = await AG.gcStatus(tok, REQ, relay);
