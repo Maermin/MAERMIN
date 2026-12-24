@@ -54,7 +54,8 @@
     var stored = function () { return S && S.settle ? S.settle() : Promise.resolve(true); };
     var work;
     if (vault) {
-      work = S.importEncryptedBackup(opts.obj, opts.secret);
+      // settings do not sync: when newer synced data is kept, so are they
+      work = S.importEncryptedBackup(opts.obj, opts.secret, { keepSettings: opts.mode === 'merge' });
     } else {
       var before = B.snapshot(), version = M ? M.getVersion() : null;
       work = new Promise(function (resolve) {
@@ -113,7 +114,7 @@
       setBusy(true); setError('');
       window.MaerminStorage.openEncryptedBackup(obj, secret).then(function (b) {
         if (!live.current) return;
-        setBusy(false); setFound(report(b.data, props.transactions));
+        setBusy(false); setFound(Object.assign(report(b.data, props.transactions), { settings: b.settings ? 'ok' : b.settingsDamaged ? 'damaged' : 'none' }));
       }, function (x) { if (live.current) { setBusy(false); setError(errorText(x)); } });
     }
     var when = obj && (obj.exportedAt || obj.timestamp);
@@ -126,6 +127,9 @@
           ? __('rbMissing', '{n} of your current bookings {n:is|are} not in this file.', { n: found.missing })
           : __('rbComplete', 'All your current bookings are in it.'));
       }
+      if (found.settings === 'ok') lines.push(__('rbSettings', 'Settings for tax, calculation and display are in it.'));
+      if (found.settings === 'none') lines.push(__('rbNoSettings', 'Settings are not in it, for example the tax country. This device keeps its own: check them after restoring.'));
+      if (found.settings === 'damaged') lines.push(__('rbBadSettings', 'Its settings cannot be read. This device keeps its own: check them after restoring.'));
       return e('div', { className: 'ui-callout' + (found.missing || found.count === null ? ' ui-callout--warn' : ''), role: 'status', 'data-testid': 'restore-report' },
         lines.map(function (l, i) { return e('div', { key: i }, i ? l : e('strong', null, l)); }));
     }
@@ -156,6 +160,7 @@
             choice('merge', __('rbMerge', 'Keep it and add what is missing'), __('rbMergeText', 'Newer data stays. Bookings that only the backup has come back.'))) : null,
           found ? e('p', { className: 'ui-note' }, synced && mode === 'merge'
             ? __('rbNoteMerge', 'The data on this device is replaced by the backup first; the next sync brings the newer data back.')
+              + (type === 'vault' && found.settings === 'ok' ? ' ' + __('rbNoteKeepSettings', 'Settings of this device stay.') : '')
             : __('rbNote', 'Restoring replaces the data on this device. This cannot be undone.'),
             type === 'vault' ? ' ' + __('rbNoteVault', 'Afterwards this vault opens with the backup\'s password.') : null) : null),
         e('footer', { className: 'ui-modal__foot' },

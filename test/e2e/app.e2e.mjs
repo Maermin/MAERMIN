@@ -2287,6 +2287,64 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // The encrypted backup brings the tax settings to a new device; a file from
+  // before says that it has none.
+  {
+    const errors = [];
+    const start = async (init) => {
+      const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+      await wire(context, external);
+      const page = await context.newPage();
+      const errs = watch(page);
+      await createVault(page, base);
+      await page.evaluate((o) => { localStorage.setItem('maermin_onboarded', '1'); Object.keys(o).forEach((k) => localStorage.setItem(k, o[k])); }, init);
+      await page.waitForTimeout(1500);
+      await unlock(page, base);
+      await page.keyboard.press('Escape');
+      return { context, page, errs };
+    };
+    const r = {}; let err = '';
+    let one = null, two = null;
+    try {
+      [one, two] = await Promise.all([
+        start({ taxJurisdiction: 'at', maermin_kap_foreign: '["default"]', transactions: JSON.stringify([{ id: 'b1', type: 'buy', category: 'stocks', symbol: 'ALV.DE', quantity: 2, price: 200, currency: 'EUR', date: '2025-01-10', portfolioId: 'default' }]) }),
+        start({ transactions: '[]' })]);
+      await openView(one.page, 'data');
+      await one.page.getByRole('radio', { name: /Export & Backup/ }).click();
+      const dl = one.page.waitForEvent('download', { timeout: 8000 });
+      await one.page.locator('[data-testid="dm-vault-backup"]').click();
+      const text = await readFile(await (await dl).path(), 'utf8');
+      const old = JSON.parse(text); delete old.settings;
+      const p = two.page;
+      await openView(p, 'data');
+      await p.getByRole('radio', { name: /Export & Backup/ }).click();
+      const check = async (body) => {
+        const chooser = p.waitForEvent('filechooser', { timeout: 5000 });
+        await p.getByRole('button', { name: /Restore from file/ }).click();
+        await (await chooser).setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(body) });
+        await p.getByTestId('restore-secret').fill(PASSWORD);
+        await p.getByRole('button', { name: 'Check backup' }).click();
+        await p.getByTestId('restore-report').waitFor({ timeout: 20000 });
+        return p.getByTestId('restore-report').innerText();
+      };
+      r.old = await check(JSON.stringify(old));
+      await p.getByRole('dialog').getByRole('button', { name: 'Close' }).last().click();
+      r.now = await check(text);
+      await p.getByTestId('restore-go').click();
+      await p.waitForFunction(() => !!document.querySelector('input[type=password]') && !document.querySelector('[data-testid=restore-dialog]'), null, { timeout: 20000 });
+      await unlock(p, base);
+      await p.waitForTimeout(500);
+      r.after = await p.evaluate(() => [localStorage.getItem('taxJurisdiction'), localStorage.getItem('maermin_kap_foreign'), JSON.parse(localStorage.getItem('transactions')).length].join(' '));
+    } catch (e) { err = e.message.split('\n')[0]; }
+    [one, two].forEach((d) => { if (d) errors.push(...d.errs); });
+    const why = err + ' ' + JSON.stringify(r);
+    ok('D-07: a backup without settings says so and names the tax country', /Settings are not in it/.test(r.old || '') && /tax country/.test(r.old || ''), why);
+    ok('D-07: a new backup says that the settings are in it', /Settings for tax, calculation and display are in it/.test(r.now || ''), why);
+    ok('D-07: a new device gets the bookings and the tax settings', r.after === 'at ["default"] 1', why);
+    ok('no page errors in the backup-settings session', errors.length === 0, errors.join(' | '));
+    for (const d of [one, two]) if (d) await d.context.close();
+  }
+
   // T-09, T-13: the German computation names staking income and treats
   // Xetra-Gold as a private sale; T-08: Austria does not tax a CoinTracking swap
   {
