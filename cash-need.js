@@ -304,7 +304,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
                 e('span', { className: 'ui-muted' }, __('cnSell', 'Sell {q} on {date}', { q: I18N.num(s.quantity, { min: 0, max: 6 }), date: I18N.date(s.date) })),
                 lost > 0 ? e('span', { className: 'tone-warning', 'data-testid': 'cn-forfeit' }, '! ' + __('cnForfeit', 'Forfeits {n} unvested match shares', { n: I18N.num(lost, { min: 0, max: 4 }) })) : null),
               e('span', { className: 'num' }, money(s.proceeds)));
-          }))));
+          })));
     }
     return e(UIC.Card, { 'data-testid': 'cash-need-panel', className: 'ui-taxp', headingLevel: 'h3', title: __('cnTitle', 'I need an amount'),
       subtitle: __('cnIntro', 'You need money by a date: which sales would raise it after tax, worked out with the tax report in two ways. Nothing is booked.') },
