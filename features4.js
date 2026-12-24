@@ -732,7 +732,7 @@ function FIFOView({ transactions, prices, theme, formatPrice, getCurrencySymbol,
   const UIC = window.MaerminComponents;
   const h = React.createElement;
   const sym = getCurrencySymbol();
-  const signed = (v) => `${v >= 0 ? '+' : ''}${formatPrice(v)} ${sym}`;
+  const signed = (v) => `${v > 0 ? '+' : ''}${formatPrice(v)} ${sym}`;
   const tone = (v) => 'tone-' + UIC.toneOf(v);
   if (entries.length === 0) return h('div', { className: ['ui-view', 'ui-view--cont'].join(' ') },
     h(UIC.EmptyState, { title: __('fifoTitle', 'FIFO cost basis'), text: __('fifoEmpty', 'Add transactions to see FIFO cost basis analysis') }));

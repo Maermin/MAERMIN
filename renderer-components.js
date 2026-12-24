@@ -949,7 +949,7 @@ function Table(props) {
         props.rowProps ? props.rowProps(r) : null),
         h('div', { className: 'ui-plist__main' },
           h('div', { className: 'ui-plist__title' }, title.map((c) => h('span', { key: c.key }, cell(c, r)))),
-          meta.length ? h('div', { className: 'ui-plist__meta' }, meta.map((c, k) => h('span', { key: c.key }, k ? ' · ' : '', cell(c, r)))) : null),
+          meta.length ? h('div', { className: 'ui-plist__meta' }, meta.map((c, k) => h('span', { key: c.key }, cell(c, r), k < meta.length - 1 ? ' · ' : ''))) : null),
         h('div', { className: cx('ui-plist__side', 'num') },
           value.map((c) => h('div', { key: c.key, className: 'ui-plist__value' }, cell(c, r))),
           sub.map((c) => h('div', { key: c.key, className: 'ui-plist__sub' }, cell(c, r)))),
@@ -1121,7 +1121,7 @@ function HoldingsMap(props) {
         tabIndex: tiny ? -1 : undefined, 'aria-hidden': tiny ? 'true' : undefined
       },
       h('b', null, it.label),
-      it.pctText ? h('span', { className: 'num' }, (it.pct >= 0 ? '▲ ' : '▼ ') + it.pctText) : null);
+      it.pctText ? h('span', { className: 'num' }, (it.pct > 0 ? '▲ ' : it.pct < 0 ? '▼ ' : '') + it.pctText) : null);
       }))));
 }
 const MAP_MIN_SHARE = 0.12; // 12 % of 240 px minus gaps stays above 24 px

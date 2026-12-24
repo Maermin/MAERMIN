@@ -4103,6 +4103,70 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // Look (REVIEW 2026-12 L-01 to L-05): zero is neutral, no half-cut label in
+  // the holdings map, one line under a table row, one word per period.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+    await wire(context, external);
+    let page = await context.newPage();
+    const errors = watch(page);
+    let own = null;
+    const r = {};
+    let err = '';
+    const shot = async (n) => { if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.SHOT + '-' + n + '.png' }); } };
+    // labels whose text box sticks out of the tile's lower edge although it is shown
+    const cut = () => page.locator('.ui-map__tile').evaluateAll((els) => els.flatMap((el) => { const T = el.getBoundingClientRect();
+      return [...el.children].filter((c) => getComputedStyle(c).visibility !== 'hidden' && c.getBoundingClientRect().bottom > T.bottom + 1).map((c) => c.textContent + ' ' + Math.round(T.width) + 'x' + Math.round(T.height)); }));
+    try {
+      await page.goto(base + '/index.html?demo');
+      await page.locator('nav.ui-rail').waitFor({ timeout: 30000 });
+      await page.keyboard.press('Escape');
+      await openView(page, 'overview');
+      await page.locator('.ui-map__tile').first().waitFor({ timeout: 10000 });
+      await page.locator('.ui-map').first().scrollIntoViewIfNeeded(); await shot('map');
+      r.tiles = await page.locator('.ui-map__tile').count(); r.cut = await cut();
+      await openView(page, 'returns');
+      await page.locator('[data-testid="returns-money"]').waitFor({ timeout: 10000 });
+      r.held = await page.locator('[data-testid="returns-money"]').innerText();
+      await openView(page, 'tax');
+      await page.locator('.ui-fifo tbody tr').first().waitFor({ timeout: 10000 });
+      r.lines = await page.locator('.ui-fifo tbody tr').first().evaluate((tr) => [...new Set([...tr.children].map((c) => getComputedStyle(c).borderBottomColor))].length);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openView(page, 'overview');
+      await page.waitForTimeout(600);
+      r.cutPhone = await cut();
+      await openView(page, 'transactions');
+      await page.locator('.ui-plist__meta').first().waitFor({ timeout: 10000 });
+      r.meta = await page.locator('.ui-plist__meta > span:nth-child(n+2)').evaluateAll((els) => els.filter((e) => /^\s*·/.test(e.textContent)).length);
+      await shot('tx');
+      // a vault of its own: a holding without a quote is valued at cost, so its gain is zero
+      own = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+      await wire(own, external);
+      page = await own.newPage();
+      await createVault(page, base);
+      await page.evaluate(() => {
+        localStorage.setItem('maermin_onboarded', '1');
+        localStorage.setItem('maermin_schema_version', String(window.MaerminMigrations.LATEST));
+        localStorage.setItem('transactions', JSON.stringify([{ id: 'z1', type: 'buy', category: 'stocks', symbol: 'NOQUOTE', quantity: 1, price: 100, currency: 'EUR', date: '2026-01-02', portfolioId: 'default' }]));
+      });
+      await page.waitForTimeout(1500);
+      await unlock(page, base);
+      await page.keyboard.press('Escape');
+      await openView(page, 'overview');
+      await page.locator('.ui-ov-tiles .ui-stat').first().waitFor({ timeout: 10000 });
+      await page.waitForTimeout(1500);
+      r.zero = await page.locator('main').evaluate((m) => (m.innerText.match(/[+▲▼−-]\s?0\.00/g) || []).join());
+      await shot('zero');
+    } catch (e) { err = e.message.split('\n')[0]; }
+    ok('L-01: no tile of the holdings map shows a label cut in half, desktop and phone', !err && r.tiles > 5 && r.cut.length === 0 && r.cutPhone.length === 0, err || JSON.stringify(r));
+    ok('L-03: a gain of zero has no sign and no arrow', !err && r.zero === '', err || JSON.stringify(r));
+    ok('L-04: the line under a table row has one colour', !err && r.lines === 1, err || JSON.stringify(r));
+    ok('L-05: no detail on a phone starts with a separator; a long holding period is in years', !err && r.meta === 0 && /\d\.\d years/.test(r.held || ''), err || JSON.stringify(r));
+    ok('no page errors in the look session', errors.length === 0, errors.join(' | '));
+    await context.close();
+    if (own) await own.close();
+  }
+
   // Feature (audit 2026-10-24 E5): "Since your last visit". The first open of
   // a new day shows what was booked since the last visit day; the same day
   // again shows nothing; the visit day is stored device-local and plain.

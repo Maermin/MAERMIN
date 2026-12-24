@@ -303,7 +303,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var positions = buildOptionPositions(transactions, { exchangeRate: rate, fxAt: props.fxAt });
     var stats = computeStats(positions, props.prices || {}, { exchangeRate: rate });
 
-    var signed = function (v) { return v == null ? '-' : ((v >= 0 ? '+' : '−') + fmt(Math.abs(v)) + ' ' + sym); };
+    var signed = function (v) { return v == null ? '-' : ((v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v)) + ' ' + sym); };
     var tone = function (v) { return v == null ? null : UIC.toneOf(v); };
 
     function kpi(label, value, tn) {

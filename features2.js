@@ -344,7 +344,7 @@ function ReturnsView({ transactions, portfolio, prices, priceHistory, theme, for
         small('value', __('retCurrentValue', 'Current Value'), money(stats.currentValue), __('retOpenPositions', 'Open positions')),
         small('proceeds', __('retProceeds', 'Proceeds received'), money(stats.received), __('retRealizedSub', 'Sales + dividends/interest')),
         small('fees', __('retTotalFees', 'Total Fees'), money(stats.totalFees), __('retAllTx', 'All transactions')),
-        small('held', __('holdingPeriod', 'Holding Period'), __('retDays', '{n} d', { n: stats.holdingDays }), __('retSinceFirst', 'Since first transaction')))),
+        small('held', __('holdingPeriod', 'Holding Period'), stats.holdingDays >= 730 ? __('retYears', '{n} years', { n: window.MaerminI18n.num(stats.holdingDays / 365.25, 1) }) : __('retDays', '{n} d', { n: stats.holdingDays }), __('retSinceFirst', 'Since first transaction')))),
 
     // P4-1: month × year grid of the same chain of returns
     // P5-2.4: cells open the period's detail; the filter narrows to a subset
