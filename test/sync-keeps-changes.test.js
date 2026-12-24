@@ -4,7 +4,7 @@
 //  - local data is only rewritten when it really differs, and not while a form
 //    is being filled in (the app opens again after a rewrite);
 //  - an edit made after a sync wins, also when this device's clock is behind;
-//  - a list changed on two devices is reported.
+//  - an entry of a list changed on two devices is reported.
 // Run: node test/sync-keeps-changes.test.js
 'use strict';
 let passed = 0, failed = 0;
@@ -153,10 +153,10 @@ const otherEdits = (d) => {
   const back = Sync.trackTxChanges({}, [T(9)], { deleted: { 9: 9000 }, edited: {} }, 5000);
   ok('a restored booking is newer than its deletion', back.meta.edited['9'] > 9000, back.meta);
 
-  console.log('a list changed on two devices:');
+  console.log('the same entry of a list changed on two devices:');
   s = await start({ transactions: [T(1)], maermin_portfolios: [{ id: 'default' }], priceHistory: '{}' });
-  await s.other((d) => { d.maermin_portfolios = JSON.stringify([{ id: 'default' }, { id: 'b' }]); d.priceHistory = '{"b":1}'; });
-  localStorage.setItem('maermin_portfolios', JSON.stringify([{ id: 'default' }, { id: 'a' }]));
+  await s.other((d) => { d.maermin_portfolios = JSON.stringify([{ id: 'default', name: 'b' }]); d.priceHistory = '{"b":1}'; });
+  localStorage.setItem('maermin_portfolios', JSON.stringify([{ id: 'default', name: 'a' }]));
   localStorage.setItem('priceHistory', '{"a":1}');
   r = await Sync.sync();
   const L = Sync.lostChanges ? Sync.lostChanges(r.conflicts) : null;

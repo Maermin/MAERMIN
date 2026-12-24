@@ -239,11 +239,11 @@ try {
   await sync(p.a); await wait(300); await sync(p.b); await wait(300);
   ok('the other device ends with the same list', (await rows(p.b)) === '1(q50),4,5,6', await rows(p.b));
 
-  console.log('a list changed on both devices:');
+  console.log('the same portfolio renamed on both devices:');
   const portfolio = (id, name) => ({ id, name });
-  await p.b.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'Main'), portfolio('b', 'From B')]);
+  await p.b.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'From B')]);
   await sync(p.b);
-  await p.a.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'Main'), portfolio('a', 'From A')]);
+  await p.a.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'From A')]);
   await sync(p.a);
   const toast = p.a.getByText(/Changed on two devices since the last sync: Portfolios/);
   await toast.first().waitFor({ timeout: 3000 }).catch(() => {});
