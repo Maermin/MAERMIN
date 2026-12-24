@@ -4130,7 +4130,6 @@ function InvestmentTracker() {
 
     const stats  = isAllMode ? allPortfoliosStats : singleStats || allPortfoliosStats;
     const ovCash = cashOf(isAllMode ? 'all' : overviewMode); // P5-1.4: null without a clearing account
-    const isUp   = stats.totalProfit >= 0;
     const pctStr = window.MaerminI18n.pct(stats.totalProfitPercent, 2, true);
 
     // Label names depend on mode
@@ -4328,9 +4327,9 @@ function InvestmentTracker() {
             __('ovTotalInclCash', 'Total incl. cash: {amount}', { amount: `${formatPrice(stats.totalValue + ovCash)} ${getCurrencySymbol()}` }),
             ovCash < 0 ? currentTheme.danger : undefined, () => setActiveView('portfolios')),
           statCard(labelReturn,
-            `${isUp ? '+' : ''}${formatPrice(stats.totalProfit)} ${getCurrencySymbol()}`,
+            `${stats.totalProfit > 0 ? '+' : ''}${formatPrice(stats.totalProfit)} ${getCurrencySymbol()}`,
             __('ovAllTime', '{pct} all time', { pct: pctStr }),
-            isUp ? currentTheme.success : currentTheme.danger),
+            stats.totalProfit > 0 ? currentTheme.success : stats.totalProfit < 0 ? currentTheme.danger : undefined),
           statCard(__('ovDivExpected12m', 'Expected dividends (12m)'),
             (divOv && divOv.available) ? `${formatPrice(divOv.totalAnnual)} ${getCurrencySymbol()}` : '—',
             (divOv && divOv.available) ? __('perMonthYield', '{amount}/mo · {yield}', { amount: `${formatPrice(divOv.monthly)} ${getCurrencySymbol()}`, yield: window.MaerminI18n.pct(divOv.yield, 1) }) : (t.kpiDividendsNone || 'No dividend payers'),
@@ -4472,7 +4471,8 @@ function InvestmentTracker() {
             React.createElement('span', { className: 'ui-asset__name' }, name),
             sub ? React.createElement('span', { className: 'ui-asset__sub' }, sub) : null));
         const toneCls = (v) => v > 0 ? 'tone-gain' : v < 0 ? 'tone-loss' : '';
-        const signedMoney = (v) => `${v >= 0 ? '+' : ''}${money(v)}`;
+        const signedMoney = (v) => `${v > 0 ? '+' : ''}${money(v)}`;
+        const mark = (v) => v > 0 ? '▲ ' : v < 0 ? '▼ ' : ''; // zero is neutral: no sign, no mark, no colour
 
         const allocCard = React.createElement(UIC.Card, { title: __('ovAllocByClass', 'Allocation by asset class'), className: 'ui-ov-alloc' },
           React.createElement('div', { className: 'ui-donut' },
@@ -4502,7 +4502,7 @@ function InvestmentTracker() {
                 performers.map(p => React.createElement('li', { key: p.cat + p.sym },
                   asset(p.name, p.sym, p.color, p.cat === 'skins' ? glyph(p.sym) : p.sym),
                   React.createElement('span', { className: 'ui-rank__side' },
-                    React.createElement('b', { className: 'num ' + toneCls(p.pnlPct) }, (p.pnlPct >= 0 ? '▲ ' : '▼ ') + fmtPct(p.pnlPct)),
+                    React.createElement('b', { className: 'num ' + toneCls(p.pnlPct) }, mark(p.pnlPct) + fmtPct(p.pnlPct)),
                     React.createElement('span', { className: 'num' }, money(p.value))))))
             : React.createElement('p', { className: 'ui-muted' }, __('ovNoPriced', 'No priced positions yet — refresh prices to populate.'))
         );
@@ -4530,14 +4530,14 @@ function InvestmentTracker() {
                 React.createElement('span', { className: 'num' }, window.MaerminI18n.pct(w, 1)));
             } },
           { key: 'pnl', label: __('colPnl', 'P&L'), align: 'right', phone: 'sub', render: (p) => React.createElement('span', { className: 'ui-pnl ' + toneCls(p.pnl) },
-              React.createElement('b', null, signedMoney(p.pnl)), React.createElement('span', null, (p.pnl >= 0 ? '▲ ' : '▼ ') + fmtPct(p.pnlPct))) }
+              React.createElement('b', null, signedMoney(p.pnl)), React.createElement('span', null, mark(p.pnl) + fmtPct(p.pnlPct))) }
         ];
         const closedCols = [
           { key: 'asset', label: __('colAsset', 'Asset'), phone: 'title', render: (c) => asset(c.symbolName || c.symbol, c.symbol, catMeta(c.category).color, __('ovClosedOn', 'sold {date}', { date: window.MaerminI18n.date(c.closed) })) },
           { key: 'cost', label: __('colDisposedCost', 'Cost basis sold'), align: 'right', priority: 2, phone: 'meta', render: (c) => money(c.cost) },
           { key: 'proceeds', label: __('colProceeds', 'Proceeds'), align: 'right', phone: 'value', render: (c) => money(c.proceeds) },
           { key: 'gain', label: __('colRealizedPnl', 'Realised P&L'), align: 'right', phone: 'sub', render: (c) => React.createElement('span', { className: 'ui-pnl ' + toneCls(c.gain) },
-              React.createElement('b', null, signedMoney(c.gain)), React.createElement('span', null, c.ret === null ? '—' : (c.ret >= 0 ? '▲ ' : '▼ ') + fmtPct(c.ret * 100))) }
+              React.createElement('b', null, signedMoney(c.gain)), React.createElement('span', null, c.ret === null ? '—' : mark(c.ret) + fmtPct(c.ret * 100))) }
         ];
         const posTable = showClosed
           ? React.createElement(UIC.Table, {

@@ -302,7 +302,6 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
   // True ROI from transaction cost basis — same as stats cards
   const trueROI    = (typeof totalProfitPercent === 'number') ? totalProfitPercent : 0;
   const trueProfit = (typeof totalProfit        === 'number') ? totalProfit        : 0;
-  const isROIup    = trueROI >= 0;
 
 
   // Build positions WITH transaction history for time-accurate amount calculation
@@ -687,8 +686,8 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
   const roiPill = () => {
     const pct = rangeStat ? rangeStat.pct : trueROI;
     const eur = rangeStat ? rangeStat.gain : trueProfit;
-    const up  = rangeStat ? rangeStat.gain >= 0 : isROIup;
-    const sign = up ? '+' : '';
+    // zero is neutral: no sign, no arrow, no colour; a loss carries its minus for screen readers
+    const dir = eur > 0 ? 1 : eur < 0 ? -1 : 0;
     // Mockup hero: lead with the big € portfolio value, return as a chip beside it.
     const valNum = (typeof currentValue === 'number') ? currentValue : 0;
     const full   = `${formatPrice(valNum)}`;
@@ -699,7 +698,7 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
     const intPart = dot > -1 ? full.slice(0, dot) : full;
     const decPart = dot > -1 ? full.slice(dot) : '';
     // R5.4: the hero figure and its return on classes (tone + ▲ / ▼)
-    const tone = up ? 'tone-gain' : 'tone-loss';
+    const tone = dir > 0 ? 'tone-gain' : dir < 0 ? 'tone-loss' : 'tone-neutral';
     return React.createElement('div', { className: 'ui-vc-hero' },
       // Big portfolio value
       React.createElement('div', { className: 'ui-vc-hero__value' },
@@ -710,10 +709,10 @@ function PortfolioHistoryChart({ portfolio, prices, transactions, apiKeys, theme
       // Return chip + pct + "all time"
       React.createElement('div', { className: 'ui-vc-hero__ret' },
         React.createElement('span', { className: ['ui-tone-chip', 'num', tone].join(' ') },
-          React.createElement('span', { 'aria-hidden': 'true' }, (up ? '▲' : '▼') + ' '),
-          `${sign}${formatPrice(Math.abs(eur))} ${getCurrencySymbol()}`
+          dir !== 0 && React.createElement('span', { 'aria-hidden': 'true' }, (dir > 0 ? '▲' : '▼') + ' '),
+          `${dir > 0 ? '+' : dir < 0 ? '−' : ''}${formatPrice(Math.abs(eur))} ${getCurrencySymbol()}`
         ),
-        React.createElement('b', { className: ['num', tone].join(' ') }, `${sign}${window.MaerminI18n.pct(pct, 2)}`),
+        React.createElement('b', { className: ['num', tone].join(' ') }, window.MaerminI18n.pct(pct, 2, true)),
         React.createElement('span', { className: 'ui-muted' }, rangeStat ? __('chInRange', 'in {range}', { range: periodLabel(period) }) : __('chAllTime', 'all time'))
       )
     );

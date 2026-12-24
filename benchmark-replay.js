@@ -220,7 +220,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     }
 
     var periods = e(UIC.Segmented, { label: __('vaPeriod', 'Period'), value: period, size: 'sm', onChange: setPeriod,
-      options: VA.PERIODS.map(function (p) { return { value: p, label: p === 'MAX' ? __('vaMax', 'Max') : p === 'YTD' ? __('vaYtd', 'YTD') : p, attrs: { 'data-testid': 'br-period-' + p } }; }) });
+      options: VA.PERIODS.map(function (p) { return { value: p, label: VA.periodLabel(p), attrs: { 'data-testid': 'br-period-' + p } }; }) });
     var benches = e(UIC.Segmented, { label: __('brChoose', 'Index or fund'), value: sel, size: 'sm', onChange: setSel,
       options: PRESETS.map(function (p) { return { value: p.key, label: labelOf(p.key), attrs: { 'data-testid': 'br-bench-' + p.key } }; })
         .concat(funds.map(function (f) { return { value: 'fund:' + f.key, label: f.symbol, attrs: { 'data-testid': 'br-fund-' + f.symbol } }; })) });

@@ -60,6 +60,10 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   var PROFIT = ['income', 'realized', 'unrealized', 'fx', 'fees', 'taxes'];
   var COSTS = { moneyOut: 1, fees: 1, taxes: 1 }; // shown with a minus sign
   var PERIODS = ['1M', '3M', 'YTD', '1Y', 'MAX'];
+  // The words the Performance cards use, so a period has one name in the app (REVIEW L-02).
+  function periodLabel(p) {
+    return p === 'MAX' ? __('vaMax', 'Max') : p === 'YTD' ? __('perfYtd', 'YTD') : p.replace(/Y$/, __('chUnitY', 'Y')).replace(/M$/, __('chUnitM', 'M'));
+  }
   var USD_LIKE = { USD: 1, USDT: 1, USDC: 1, DAI: 1, BUSD: 1, TUSD: 1, USDP: 1, FDUSD: 1, PYUSD: 1 };
 
   function num(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
@@ -355,7 +359,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     // start value to the end value (each bar starts where the one before ended).
     var UIC = window.MaerminComponents;
     var periods = e(UIC.Segmented, { label: __('vaPeriod', 'Period'), value: period, size: 'sm', onChange: setPeriod,
-      options: PERIODS.map(function (p) { return { value: p, label: p === 'MAX' ? __('vaMax', 'Max') : p === 'YTD' ? __('vaYtd', 'YTD') : p, attrs: { 'data-testid': 'va-period-' + p } }; }) });
+      options: PERIODS.map(function (p) { return { value: p, label: periodLabel(p), attrs: { 'data-testid': 'va-period-' + p } }; }) });
 
     var body;
     if (!res) {
@@ -424,7 +428,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var shown = function (a) { return Math.abs(a) >= 0.005; };
     return e(UIC.Card, { 'data-testid': 'what-happened', title: __('whTitle', 'What happened?'), className: 'ui-wh',
       action: e(UIC.Segmented, { label: __('vaPeriod', 'Period'), value: period, size: 'sm', onChange: setPeriod,
-        options: PERIODS.map(function (p) { return { value: p, label: p === 'MAX' ? __('vaMax', 'Max') : p === 'YTD' ? __('vaYtd', 'YTD') : p, attrs: { 'data-testid': 'wh-period-' + p } }; }) }) },
+        options: PERIODS.map(function (p) { return { value: p, label: periodLabel(p), attrs: { 'data-testid': 'wh-period-' + p } }; }) }) },
       // a new period is a new list: changed figures would flash like price ticks (motion.js)
       e('div', { key: period }, e('p', { className: 'ui-wh__lead', 'data-testid': 'wh-lead' }, shown(x.flow)
         ? __('whLead', 'The value changed by {change}: {flow} through money in and out, {profit} through gains and losses.', { change: amount(x.change), flow: amount(x.flow), profit: amount(x.profit) })
@@ -442,7 +446,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         props.onMore ? [' ', e('button', { key: 'more', type: 'button', className: 'ui-link', onClick: props.onMore }, __('whMore', 'All sources →'))] : null));
   }
 
-  var api = { explain: explain, WhatHappened: WhatHappened, compute: compute, periodStart: periodStart, biggest: biggest, PARTS: PARTS, PERIODS: PERIODS, Panel: Panel };
+  var api = { explain: explain, WhatHappened: WhatHappened, compute: compute, periodStart: periodStart, biggest: biggest, PARTS: PARTS, PERIODS: PERIODS, periodLabel: periodLabel, Panel: Panel };
   if (typeof window !== 'undefined') window.MaerminValueAttribution = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

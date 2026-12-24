@@ -1497,6 +1497,7 @@ html[data-theme="contrast"] .ui-seg__opt[aria-checked="true"] { box-shadow: inse
   border-bottom: 1px solid var(--border-strong);
 }
 .ui-table td { padding: 0 var(--space-4); height: var(--row-dense); border-bottom: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+.ui-table tbody th { border-bottom-color: var(--border); } /* a row header takes the row's line, not the head's */
 .ui-table .is-right { text-align: right; }
 .ui-table tbody tr.is-clickable { cursor: pointer; }
 .ui-table tbody tr:hover td { background: var(--hover); }
@@ -1522,6 +1523,9 @@ html[data-theme="contrast"] .ui-seg__opt[aria-checked="true"] { box-shadow: inse
 /* phone rows wrap: a name, date or amount is never cut */
 .ui-plist__title { font-size: var(--type-body-lg); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .ui-plist__meta { font-size: var(--type-caption); color: var(--text-dim); overflow-wrap: anywhere; }
+/* a note under a table cell runs on in the phone line, so no separator is left alone on the next one */
+.ui-plist__meta .ui-cell-note { display: inline; }
+.ui-plist__meta .ui-cell-note::before { content: '· '; margin-left: 0.3em; }
 .ui-plist__side { text-align: right; flex: none; }
 .ui-plist__value { font-size: var(--type-body-lg); font-weight: 600; color: var(--text); }
 .ui-plist__sub { font-size: var(--type-caption); }
@@ -1805,7 +1809,7 @@ button.ui-status:hover { background: var(--surface-2); color: var(--text); }
 .ui-map { display: flex; gap: 3px; height: 300px; }
 .ui-map__col { display: flex; flex-direction: column; gap: 3px; flex-basis: 0; min-width: 0; }
 .ui-map__tile {
-  flex-basis: 0; min-height: 0; min-width: 0; border: 0; border-radius: var(--radius-xs); padding: 4px var(--space-2); overflow: hidden;
+  flex-basis: 0; min-height: 0; min-width: 0; border: 0; border-radius: var(--radius-xs); padding: 2px var(--space-2); overflow: hidden;
   display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; align-items: baseline; column-gap: 6px; row-gap: 0; text-align: left;
   color: var(--text); font: inherit; font-size: var(--type-caption); cursor: pointer;
   background: color-mix(in srgb, var(--tint, var(--surface-2)) 86%, var(--surface)); /* strongest tone 52 %: text stays 4.5 : 1 in every theme */
@@ -1813,6 +1817,13 @@ button.ui-status:hover { background: var(--surface-2); color: var(--text); }
 .ui-map__tile b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ui-map__tile span { white-space: nowrap; }
 .ui-map__tile > * { flex-shrink: 0; }
+/* a tile without room for a whole line shows a smaller label, or none (its title and the table name it) */
+.ui-map__tile { container-type: size; }
+@container (max-height: 35px) { .ui-map__tile > span { position: absolute; visibility: hidden; } }
+@container (max-height: 35px) and (min-width: 110px) { .ui-map__tile > span { position: static; visibility: visible; } }
+@container (min-height: 20px) { .ui-map__tile > * { margin-top: 2px; } }
+@container (max-height: 17px) { .ui-map__tile > * { font-size: 10px; line-height: 1.1; } }
+@container (max-height: 10px) { .ui-map__tile > b, .ui-map__tile > span { visibility: hidden; } }
 .ui-map__tile:hover { outline: 2px solid var(--border-strong); outline-offset: -2px; }
 html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-strong); }
 

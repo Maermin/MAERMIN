@@ -465,7 +465,7 @@ function CashflowChart({ transactions, priceHistory, portfolio, prices, theme, f
     'data-testid': 'cashflow-chart', className: 'ui-cf',
     source: left.length ? __('cfMissing', 'Not in this chart, because there are no daily prices: {list}.', { list: left.map(m => m.symbol).join(', ') }) : null,
     title: __('cfTitle', 'Cash Flow — Invested vs. Portfolio Value'),
-    action: React.createElement(UIC.ToneChip, { value: pnl, text: `${isUp ? '+' : '−'}${money(Math.abs(pnl))} (${I.pct(pnlPct, 1, true)})` }),
+    action: React.createElement(UIC.ToneChip, { value: pnl, text: `${pnl > 0 ? '+' : pnl < 0 ? '−' : ''}${money(Math.abs(pnl))} (${I.pct(pnlPct, 1, true)})` }),
     summary: __('cfAria', 'Invested and portfolio value over time: {inv} invested, value {val}', { inv: money(lastInv), val: money(lastVal) }),
     legend: [
       { series: 'dim', label: __('cfNetInvestedLegend', 'Net invested: {amount}', { amount: money(lastInv) }) },
