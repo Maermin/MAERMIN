@@ -3721,7 +3721,8 @@ async function runBuild(browser, label, dir) {
       await page.keyboard.press('ArrowRight');
       res.tabs = await page.evaluate(() => { const a = document.activeElement; return a && a.getAttribute('role') === 'tab' ? a.textContent + '=' + a.getAttribute('aria-selected') : String(a && a.tagName); });
       await page.setViewportSize({ width: 360, height: 800 });
-      await page.waitForTimeout(400);
+      // The switch follows the resize with a later frame, so wait for it instead of a fixed time. If it never comes, the check below fails.
+      await page.waitForFunction(() => !document.querySelector('[data-testid="gallery-table"] table'), null, { timeout: 10000 }).catch(() => {});
       res.narrow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, phoneRows: document.querySelectorAll('[data-testid="gallery-table"] .ui-plist__row').length, tables: document.querySelectorAll('[data-testid="gallery-table"] table').length }));
     } catch (e) { err = e.message.split('\n')[0]; }
     ok('R1.2: the component gallery renders its sections in all five themes', !err && res.sections >= 7 && res.themes.join() === 'dark:' + res.themes[0].split(':')[1] + ',white:' + res.themes[1].split(':')[1] + ',purple:' + res.themes[2].split(':')[1] + ',contrast:' + res.themes[3].split(':')[1] + ',cb:' + res.themes[4].split(':')[1] && +res.themes[0].split(':')[1] > 5, err || JSON.stringify(res));
