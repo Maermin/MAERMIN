@@ -1430,6 +1430,7 @@ function InvestmentTracker() {
     { id: 'action:backup',     label: t.createBackup || 'Create Backup',   category: __('palCatActions', 'Actions'),    shortcut: 'b' },
     { id: 'action:import',     label: t.importData || 'Import Data',       category: __('palCatActions', 'Actions'),    shortcut: 'i' },
     { id: 'action:privacy',    label: t.privacyMode || 'Hide amounts (Privacy)', category: __('palCatActions', 'Actions'), shortcut: 'p' },
+    ...(taxJurisdiction === 'de' ? [{ id: 'action:cash-need', label: __('cnPalette', 'I need an amount: what to sell?'), category: __('palCatActions', 'Actions') }] : []),
     // Settings
     { id: 'settings:dark',     label: t.darkMode || 'Dark Mode',           category: __('palCatDesign', 'Design') },
     { id: 'settings:light',    label: t.whiteMode || 'Light Mode',         category: __('palCatDesign', 'Design') },
@@ -1439,7 +1440,7 @@ function InvestmentTracker() {
     { id: 'settings:mode-simple',   label: (t.uiMode || 'View') + ': ' + (t.uiModeSimple || 'Simple'),     category: __('palCatDesign', 'Design') },
     { id: 'settings:mode-advanced', label: (t.uiMode || 'View') + ': ' + (t.uiModeAdvanced || 'Advanced'), category: __('palCatDesign', 'Design') },
     { id: 'help:shortcuts',    label: t.keyboardShortcuts || 'Keyboard Shortcuts', category: __('palCatHelp', 'Help'), shortcut: '?' },
-  ]), [t]);
+  ]), [t, taxJurisdiction]);
 
   // ========== COMMAND EXECUTION (moved below function definitions) ==========
 
@@ -3059,6 +3060,7 @@ function InvestmentTracker() {
       case 'action:backup':     createBackup(); break;
       case 'action:import':     setShowImportModal(true); break;
       case 'action:privacy':    setPrivacyMode(p => !p); break;
+      case 'action:cash-need':  setActiveView('tax'); openTaxSection('[data-testid="cash-need-panel"]'); break;
       // Design
       case 'settings:dark':     setTheme('dark'); break;
       case 'settings:light':    setTheme('white'); break;
@@ -5508,6 +5510,16 @@ function InvestmentTracker() {
           formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
         })),
       group('sale', taxJurisdiction === 'de',
+        // REVIEW 2026-12 F-03: an amount after tax by a date - which sales raise it.
+        taxJurisdiction === 'de' && window.MaerminCashNeed && React.createElement(window.MaerminCashNeed.Panel, {
+          transactions, prices, exchangeRate, fxAt, portfolios, rev: taxSettingsRev,
+          // unvested match shares a sale of employer shares would forfeit
+          forfeits: (sale) => {
+            const EM = window.MaerminEquityMatch, plan = EM && equityState && equityState.plans.find(p => p.ticker === sale.symbol);
+            return plan ? EM.forfeitPreview(equityState, transactions, { portfolioId: sale.portfolioId, symbol: sale.symbol, quantity: sale.quantity, date: sale.date }).units : 0;
+          },
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+        }),
         // P5-4.2: "if I sell X": lots, gain and the extra tax through the same report.
         taxJurisdiction === 'de' && window.MaerminSellSim && React.createElement(window.MaerminSellSim.Panel, {
           theme: currentTheme, transactions, prices, exchangeRate, fxAt, portfolios, rev: taxSettingsRev,
