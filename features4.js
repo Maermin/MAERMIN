@@ -490,9 +490,9 @@ function SavingsPlanView({ transactions, theme, formatPrice, getCurrencySymbol, 
         React.createElement('div', { className: 'ui-field' },
           React.createElement('label', { className: 'ui-field__label', htmlFor: 'sp-amount' }, __('spAmountPer', 'Amount per execution')),
           React.createElement('div', { className: 'ui-sp-amount' },
-            React.createElement('input', {
+            React.createElement(window.MaerminComponents.NumberInput, {
               id: 'sp-amount', className: 'ui-input', value: form.amount, onChange: e => setForm(p => ({ ...p, amount: e.target.value })),
-              type: 'number', placeholder: '100'
+              placeholder: '100'
             }),
             React.createElement('select', {
               className: ['ui-input', 'ui-select'].join(' '),

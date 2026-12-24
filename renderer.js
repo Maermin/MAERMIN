@@ -5618,7 +5618,7 @@ function InvestmentTracker() {
                 : React.createElement('div', { className: ['ui-picked__skin', 'is-empty'].join(' ') }, 'CS2'),
               React.createElement('div', { className: 'ui-rows__main' },
                 React.createElement('b', null, newTransaction.symbol),
-                newTransaction.price && React.createElement('span', { className: 'num' }, window.MaerminI18n.money(parseFloat(newTransaction.price), 'USD', 2))
+                newTransaction.price && React.createElement('span', { className: 'num' }, window.MaerminI18n.money(window.MaerminUtils.parseDecimal(newTransaction.price), 'USD', 2))
               )
             )
           )
@@ -5664,8 +5664,8 @@ function InvestmentTracker() {
                 className: 'ui-tx-chip'
               }, ot === 'call' ? __('optCall', 'Call') : __('optPut', 'Put')))),
             React.createElement('div', { className: 'ui-tx-opt' },
-              React.createElement('input', {
-                type: 'number', value: newTransaction.strike || '', min: 0, step: 'any',
+              React.createElement(window.MaerminComponents.NumberInput, {
+                value: newTransaction.strike || '', min: 0, step: 'any',
                 onChange: e => setNewTransaction(prev => ({ ...prev, strike: e.target.value })),
                 placeholder: __('strikePh', 'Strike'), 'aria-label': __('strikeAria', 'Strike price'),
                 className: INPUT
@@ -5676,8 +5676,8 @@ function InvestmentTracker() {
                 title: __('expiryDate', 'Expiry date'), 'aria-label': __('expiryDate', 'Expiry date'),
                 className: INPUT
               }),
-              React.createElement('input', {
-                type: 'number', value: newTransaction.contractSize || '', min: 1,
+              React.createElement(window.MaerminComponents.NumberInput, {
+                value: newTransaction.contractSize || '', min: 1,
                 onChange: e => setNewTransaction(prev => ({ ...prev, contractSize: e.target.value })),
                 placeholder: __('sizePh', 'Size (100)'), 'aria-label': __('contractSize', 'Contract size'), title: __('contractSizeTitle', 'Contract size (shares per contract, default 100)'),
                 className: [INPUT, 'ui-tx-size'].join(' ')
@@ -5789,10 +5789,9 @@ function InvestmentTracker() {
 
         React.createElement('div', { className: 'ui-tx-pair' },
           field('tx-quantity', qtyLabel,
-            React.createElement('input', {
+            React.createElement(window.MaerminComponents.NumberInput, {
               id: 'tx-quantity',
               ...invalidProps('quantity'),
-              type: 'number',
               value: newTransaction.quantity,
               onChange: (e) => setNewTransaction(prev => ({ ...prev, quantity: e.target.value })),
               step: '0.0001',
@@ -5800,10 +5799,9 @@ function InvestmentTracker() {
               className: INPUT
             })),
           field('tx-price', priceLabel,
-            React.createElement('input', {
+            React.createElement(window.MaerminComponents.NumberInput, {
               id: 'tx-price',
               ...invalidProps('price'),
-              type: 'number',
               value: newTransaction.price,
               onChange: (e) => setNewTransaction(prev => ({ ...prev, price: e.target.value })),
               step: '0.01',
@@ -5821,9 +5819,8 @@ function InvestmentTracker() {
               className: INPUT
             })),
           field('tx-fees', t.feesOptional || 'Fees (optional)',
-            React.createElement('input', {
+            React.createElement(window.MaerminComponents.NumberInput, {
               id: 'tx-fees',
-              type: 'number',
               value: newTransaction.fees,
               onChange: (e) => setNewTransaction(prev => ({ ...prev, fees: e.target.value })),
               step: '0.01',

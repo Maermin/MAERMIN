@@ -67,6 +67,8 @@ ok('PageTabs: never below 0', C.tabScrollLeft({ left: 16, right: 374, scrollLeft
 m = html(h(C.Segmented, { label: 'Period', value: '1Y', options: [{ value: '1M', label: '1M' }, { value: '1Y', label: '1Y' }] }));
 ok('Segmented: radiogroup with aria-checked', /role="radiogroup"/.test(m) && /role="radio" aria-checked="true" tabindex="0"[^>]*>1Y/.test(m), m);
 
+m = html(h(C.Input, { label: 'Price', type: 'number', min: 0, value: 1.5, onChange: noop }));
+ok('Input type number: a text field with a decimal keypad (the browser must not read the comma)', /type="text"/.test(m) && /inputMode="decimal"/i.test(m) && /value="1.5"/.test(m), m);
 m = html(h(C.Input, { label: 'Quantity', error: 'Enter a quantity above 0', id: 'q' }));
 ok('Input: visible label for the field, error linked by aria-describedby', /<label class="ui-field__label" for="q">Quantity/.test(m) && /aria-invalid="true"/.test(m) && /aria-describedby="q-msg"/.test(m) && /id="q-msg" role="alert"/.test(m), m);
 m = html(h(C.Select, { label: 'Portfolio', id: 's', options: [{ value: 'a', label: 'Main' }] }));

@@ -31,6 +31,15 @@ const Utils = require('../utils.js');
   ok('undefined is NaN', isNaN(Utils.parseDecimal(undefined)));
   ok('Infinity is NaN', isNaN(Utils.parseDecimal(Infinity)));
 
+  console.log('typedNumber / numberText:');
+  { const T = Utils.typedNumber, N = Utils.numberText;
+    ok('comma and dot are both decimals', T('1,5', 'en') === '1.5' && T('1,5', 'de') === '1.5' && T('1.5', 'de') === '1.5');
+    ok('thousands in both languages', T('1.234,56', 'de') === '1234.56' && T('1,234.56', 'en') === '1234.56');
+    ok('English "1,234" is a thousand, "0,234" is not', T('1,234', 'en') === '1234' && T('0,234', 'en') === '0.234' && T('1,234', 'de') === '1.234');
+    ok('no number gives an empty string', T('abc', 'de') === '' && T('', 'de') === '' && T('-', 'de') === '');
+    ok('shown with the decimal mark of the language', N(1.9246, 'de') === '1,9246' && N('129.9', 'en') === '129.9' && N('', 'de') === '' && N(null, 'de') === '');
+    ok('what is shown reads back the same', ['1.9246', '0.00000001', '1234.5', '-2.5', '1000', '1.234', '12.345'].every((v) => ['de', 'en'].every((l) => Number(T(N(v, l), l)) === Number(v)))); }
+
   console.log('safeParse — never throws:');
   ok('valid JSON parsed', Utils.safeParse('{"a":1}', null).a === 1);
   ok('array parsed', Utils.safeParse('[1,2]', []).length === 2);

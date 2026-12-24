@@ -303,8 +303,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           e('span', { className: 'ui-tag-spacer' }),
           Reb ? e('label', { className: 'ui-tag-target' },
             (t.tagsTarget || 'Target'),
-            e('input', {
-              type: 'number', min: 0, max: 100, value: targetPct || '',
+            e(window.MaerminComponents.NumberInput, {
+              min: 0, max: 100, value: targetPct || '',
               onChange: function (ev) { setTarget(tag.name, ev.target.value); },
               placeholder: '0', className: ['ui-input', 'ui-input--sm', 'ui-tag-pct'].join(' ')
             }), '%') : null,

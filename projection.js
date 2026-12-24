@@ -213,7 +213,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       e(UIC.Segmented, { label: __('pjHorizon', 'Horizon'), size: 'sm', value: custom ? null : years,
         onChange: function (yr) { setYears(yr); setCustom(''); },
         options: horizons.map(function (yr) { return { value: yr, label: __('pjYears', '{n}y', { n: yr }) }; }) }),
-      e('input', { type: 'number', value: custom, placeholder: __('pjYrPh', 'yr'), 'aria-label': __('pjCustomYears', 'Custom number of years'), className: ['ui-input', 'ui-input--sm', 'ui-input--num'].join(' '),
+      e(window.MaerminComponents.NumberInput, { value: custom, placeholder: __('pjYrPh', 'yr'), 'aria-label': __('pjCustomYears', 'Custom number of years'), className: ['ui-input', 'ui-input--sm', 'ui-input--num'].join(' '),
         onChange: function (ev) { setCustom(ev.target.value); var v = parseFloat(ev.target.value); if (v > 0) setYears(v); } }));
 
     var tableRows = pts.map(function (p, i) {
