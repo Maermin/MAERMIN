@@ -44,7 +44,7 @@ import { handlePush, runPushCron } from './push.js';
 // Bump on every change to this file that the app relies on, and set
 // EXPECTED_WORKER_VERSION in onboarding.js to the same value (test/worker-version
 // enforces both). Format YYYY.M.N; compared numerically per part.
-export const WORKER_VERSION = '2026.10.15';
+export const WORKER_VERSION = '2026.10.16';
 export const WORKER_ACTIONS = ['yf', 'yfsearch', 'screener', 'fundholdings', 'fundamentals', 'earnings', 'profile',
   'news', 'skinprices', 'steaminv', 'cg', 'hicp', 'sync', 'share', 'mcp', 'brokerproxy', 'fints', 'fintsbanks', 'wallet', 'push', 'research', 'version'];
 // P5-3.1: the routes a shared price Worker (PRICE_ONLY=1) serves - market data only
@@ -1261,6 +1261,13 @@ export async function handleSyncOp(store, body) {
 // use it adopts an existing KV record so switching from KV loses nothing.
 export class SyncRoom {
   constructor(state, env) { this.state = state; this.env = env; }
+  // Set by the 'share' instance only (planShareCleanup).
+  async alarm() {
+    await this.state.blockConcurrencyWhile(async () => {
+      const storage = this.state.storage, now = Date.now();
+      if (await clearShareCounters(storage, now)) await storage.setAlarm(now + 3600000);
+    });
+  }
   async fetch(request) {
     let body;
     try { body = await request.json(); } catch { return new Response(JSON.stringify({ error: 'bad json' }), { status: 400 }); }
@@ -1274,6 +1281,7 @@ export class SyncRoom {
           try { const old = await this.env.SYNC.get('share:aggregate', { type: 'json' }); if (old && old.count > 0) await storage.put('agg', old); } catch { /* best effort */ }
         }
         shareOut = await shareRoomOp(storage, body, Date.now());
+        if (body.op === 'publish' || body.op === 'newAccount') await planShareCleanup(storage, Date.now());
       });
       return new Response(JSON.stringify(shareOut), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
@@ -1678,17 +1686,20 @@ export function shareClientKey(request) {
   return groups.slice(0, 4).map((g) => (g || '0').toLowerCase().replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 function utcDay(now) { return new Date(now).toISOString().slice(0, 10); }
-// Pure sliding-window check on a Map key -> timestamps. Only expired entries
-// are evicted (oldest first beyond the size cap), so a flood of other clients
-// can never reset the counters of active ones.
+// Pure sliding-window check on a Map key -> timestamps. Expired entries are
+// removed every time (a client's address is not kept longer than its window);
+// a flood of other clients can never reset the counters of active ones.
+function dropExpired(map, cutoff) {
+  for (const [k, v] of map) { if (!v.length || v[v.length - 1] <= cutoff) map.delete(k); }
+}
 function hitAndCheck(map, key, now, limit) {
   const cutoff = now - limit.windowMs;
   const arr = (map.get(key) || []).filter((t) => t > cutoff);
   arr.push(now);
   map.delete(key); map.set(key, arr); // re-insert: Map order = least recently used first
+  dropExpired(map, cutoff);
   if (map.size > limit.maxClients) {
-    for (const [k, v] of map) { if (!v.length || v[v.length - 1] <= cutoff) map.delete(k); }
-    // Still too many: drop clients below the limit (least recently used
+    // Too many: drop clients below the limit (least recently used
     // first); a client that IS limited stays limited.
     for (const [k, v] of map) { if (map.size <= limit.maxClients) break; if (k !== key && v.length < limit.max) map.delete(k); }
   }
@@ -1724,6 +1735,28 @@ export function notePublishForTest(ip) { hitAndCheck(_pubHits, shareClientKey(ne
 // The 'share' SyncRoom instance: atomic counters + benchmark aggregate.
 // ops: { op:'publish', key, classes, dailyMax } -> { ok } | { limited, reason }
 //      { op:'aggregate' } -> { count, sums }
+// The counters hold client addresses. An alarm clears them even when nobody
+// publishes again; a day later nothing of a client is left.
+async function clearShareCounters(storage, now) {
+  let left = false;
+  for (const [name, limit] of [['hits', PUBLISH_LIMIT], ['newAcctHits', NEW_ACCOUNT_LIMIT]]) {
+    const had = await storage.get(name);
+    if (!had) continue;
+    const map = new Map(Object.entries(had));
+    dropExpired(map, now - limit.windowMs);
+    if (map.size) left = true;
+    await storage.put(name, Object.fromEntries(map));
+  }
+  const contrib = await storage.get('contrib');
+  if (contrib && contrib.day !== utcDay(now)) await storage.put('contrib', { day: utcDay(now), keys: {} });
+  else if (contrib && Object.keys(contrib.keys).length) left = true;
+  return left;
+}
+async function planShareCleanup(storage, now) {
+  if (typeof storage.setAlarm !== 'function') return;
+  if (await storage.getAlarm()) return;
+  await storage.setAlarm(now + 3600000);
+}
 async function shareRoomOp(storage, body, now) {
   if (body.op === 'aggregate') return (await storage.get('agg')) || { count: 0, sums: {} };
   if (body.op === 'newAccount') {

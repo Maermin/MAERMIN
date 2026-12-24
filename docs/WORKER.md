@@ -25,7 +25,7 @@ Configure it in the app under **API Settings → Cloudflare Worker**.
 ## Version
 
 ### `GET /?action=version`
-`200 { "version": "2026.10.15", "actions": ["yf", "yfsearch", …], "storage": true, "ohlcv": true }`. No upstream call and no rate limit.
+`200 { "version": "2026.10.16", "actions": ["yf", "yfsearch", …], "storage": true, "ohlcv": true }`. No upstream call and no rate limit.
 `storage` says whether sync and share links can work (a KV namespace or the Durable Object is bound); the
 app's connection test shows it. `ohlcv` (since 2026.10.15) says the `yf` route returns candles (open, high, low, volume);
 an older Worker leaves it out.
@@ -311,7 +311,8 @@ publishes still get a link. With the `SyncRoom` Durable Object bound as
 `SYNC_DO` (recommended, see `wrangler.toml`), the counters and the aggregate
 live in one Durable Object instance named `share`: they hold across Worker
 isolates, update atomically, and a publish costs one KV write instead of two.
-An aggregate kept in KV by an older Worker is adopted on first use. Without
+The counters hold client addresses (IPv6: the /64); an hourly alarm removes them once they no longer
+count, a day later at the latest. An aggregate kept in KV by an older Worker is adopted on first use. Without
 `SYNC_DO` the same limits apply per isolate.
 
 ### `GET /?action=mcp&id=<shareId>`
@@ -436,7 +437,7 @@ The browser (`fints.js`) builds every message itself - FinTS PIN/TAN puts the PI
 message, so they pass through the Worker in memory for that one request; the Worker stores and logs
 nothing. `msg` must be base64 (≤ 256 KB), `url` an https address of a listed bank: exact hosts
 (Atruvia fints1 / fints2, DKB, comdirect, ING, Postbank, Consorsbank, Commerzbank) or the Sparkassen
-pattern `banking-*.s-fints-pt-*.de`. Anything else → `403 { error: "Bank not allowed" }`; a
+hosts `banking[-xx1].s-fints-pt-<region>.de` of the known regions (more: `FINTS_EXTRA_HOSTS`). Anything else → `403 { error: "Bank not allowed" }`; a
 redirect from the bank is refused, not followed. The shared price Worker (`PRICE_ONLY`) refuses both.
 
 | Variable | Effect |
@@ -465,7 +466,10 @@ Reminders that reach a closed app. Needs the `SYNC` KV namespace and the cron tr
 - **Limits:** 100 messages and 20 price rules per box, 4 KB per message, send times at most 400 days ahead.
 - **Token:** `box` is a random id. `token` is a random secret, stored only as a SHA-256 hash, and only it can replace or delete the box. New boxes count against the daily budget for new sync accounts (`SYNC_DAILY_NEW_MAX`).
 - **Cron, every 15 minutes:**
-  - sends due messages once;
+  - sends due messages first, then checks price rules; each run starts at another box;
+  - at most 10 messages per box and 20 different prices per run; the rest waits for the next run;
+  - keeps a message when the push service does not answer or answers 429 or 5xx, and tries again until its TTL has passed;
+  - a box not renewed for 400 days expires;
   - drops a message that missed its TTL;
   - deletes a box whose push service answers 404 or 410 (the subscription is gone).
 - **Opt-in price rules:** when the user switches them on, a price rule carries its `symbol` (a Yahoo symbol, or a CoinGecko id for `kind: 'coingecko'`), `op` and `threshold`.

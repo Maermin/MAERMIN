@@ -36,6 +36,8 @@ function ok(name, cond, detail) { cond ? (passed++, console.log('  ✓ ' + name)
   const allowed = (u, env) => B.fintsUrlAllowed(u, env).ok;
   ok('a listed host (DKB)', allowed('https://fints.dkb.de/fints'));
   ok('a Sparkasse host by pattern', allowed('https://banking-sn1.s-fints-pt-sn.de/fints30'));
+  ok('Sparkassen hosts: with and without a number, only the known regions', allowed('https://banking-bw2.s-fints-pt-bw.de/fints30') && allowed('https://banking.s-fints-pt-ni.de/fints30')
+    && ['banking-x.s-fints-pt-evil.de', 'banking-x.s-fints-pt-xx1.de', 'banking-bw2.s-fints-pt-bw.de.evil.example', 'x.banking-bw2.s-fints-pt-bw.de'].every((h) => !allowed('https://' + h + '/fints30')));
   ok('refused: another host, http, a port, user info, a look-alike', !allowed('https://evil.example/fints') && !allowed('http://fints.dkb.de/fints') && !allowed('https://fints.dkb.de:8443/fints') && !allowed('https://u:p@fints.dkb.de/fints') && !allowed('https://fints.dkb.de.evil.example/x') && !allowed('https://banking-x.s-fints-pt-x.de.evil.example/'));
   ok('FINTS_EXTRA_HOSTS adds exact hosts', allowed('https://fints.mybank.example/x', { FINTS_EXTRA_HOSTS: 'fints.mybank.example, bad host' }) && !allowed('https://other.mybank.example/x', { FINTS_EXTRA_HOSTS: 'fints.mybank.example' }));
   ok('every listed bank has a name and an https url or a pattern', B.FINTS_BANKS.every((b) => b.name && (b.hostPattern || (/^https:\/\//.test(b.url) && B.fintsUrlAllowed(b.url).ok))));

@@ -92,6 +92,21 @@ function doNamespace(W, env) {
   const codes = [];
   for (let i = 0; i < 7; i++) codes.push((await publish(env2, '198.51.100.' + i, mixed)).status);
   ok('a global daily publish budget caps storage writes', codes.slice(0, 5).every((c) => c === 200) && codes[5] === 429 && env2.writes() === 5);
+  // Client addresses are not kept: hourly alarm, nothing left a day later.
+  { const mem = new Map(); let alarm = null;
+    const storage = { get: async (k) => mem.get(k), put: async (k, v) => { mem.set(k, v); }, getAlarm: async () => alarm, setAlarm: async (t) => { alarm = t; } };
+    const room = new W.SyncRoom({ storage, blockConcurrencyWhile: (fn) => fn() }, {});
+    const send = (b) => room.fetch(new Request('https://share.internal/share', { method: 'POST', body: JSON.stringify(b) }));
+    const realNow = Date.now, t0 = Date.parse('2026-12-01T10:00:00Z'); Date.now = () => t0;
+    try {
+      await send({ op: 'publish', key: '192.0.2.77', classes: { stocks: 100 } }); await send({ op: 'newAccount', key: '192.0.2.77' });
+      const kept = () => JSON.stringify([...mem]).includes('192.0.2.77');
+      ok('a publish plans the cleanup', alarm === t0 + 3600000 && kept());
+      let runs = 0;
+      while (alarm && runs < 60) { const t = alarm; alarm = null; Date.now = () => t; await room.alarm(); runs++; }
+      ok('without another visitor the address is gone after about a day', !kept() && runs <= 26);
+      ok('the benchmark itself stays', mem.get('agg').count === 1);
+    } finally { Date.now = realNow; } }
   // The sync route on the same Durable Object class is unaffected.
   const s = await worker.fetch(new Request('https://w.example/?action=sync', { method: 'POST', body: JSON.stringify({ op: 'put', account: 'abcdef12', baseRev: 0, blob: 'b', auth: { key: 'a'.repeat(64) } }) }), env, ctx);
   ok('sync through SYNC_DO still works', s.status === 200 && (await s.json()).rev === 1);
