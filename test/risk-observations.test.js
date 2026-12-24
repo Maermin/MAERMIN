@@ -23,5 +23,12 @@ ok('exactly the minimum is measurable', R.hasMeasurableRisk({ a: enough }) === t
 const m = R.calculatePortfolioRiskMetrics({ crypto: [{ symbol: 'btc', amount: 1, purchasePrice: 100 }] }, { btc: [100] }, 100);
 ok('engine yields zero volatility on a single point (hence the gate)', m && m.volatility === 0);
 
+// Sharpe ratio by hand (REVIEW 2026-12 C-03): daily +1 % and -0.5 % -> mean 0.25 %,
+// deviation 0.75 %; a year has 252 days, the risk-free rate is 2 %.
+const byHand = (0.0025 * 252 - 0.02) / (0.0075 * Math.sqrt(252));
+ok('Sharpe: return above the risk-free rate, per unit of volatility', Math.abs(R.calculateSharpeRatio([0.01, -0.005], 0.02) - byHand) < 1e-9);
+ok('Sharpe is negative when the return is below the risk-free rate', R.calculateSharpeRatio([0.01, -0.01], 0.02) < 0);
+ok('Sharpe without volatility or with one return is 0', R.calculateSharpeRatio([0.01, 0.01]) === 0 && R.calculateSharpeRatio([0.01]) === 0);
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
