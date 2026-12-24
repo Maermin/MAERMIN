@@ -3086,12 +3086,14 @@ async function runBuild(browser, label, dir) {
     // P5-5.5: the event feed lists AAPL's earnings and ex-date (Worker earnings
     // route); the type chips filter; the ICS file has the events but no amounts.
     {
-      let rows = [], afterFilter = [], ics = '', err = '';
+      let rows = [], afterFilter = [], ics = '', err = '', change = '';
       workerState.ip = '203.0.113.55';
       try {
         await openView(page, 'events');
         await page.locator('[data-testid="evf-row"][data-kind="exdiv"]').first().waitFor({ timeout: 30000 });
         rows = await page.locator('[data-testid="evf-row"]').allInnerTexts();
+        await page.locator('[data-testid="evf-changes"]').waitFor({ timeout: 20000 });
+        change = await page.locator('[data-testid="evf-changes"]').innerText();
         await page.locator('[data-testid="evf-kind-earnings"]').click();
         afterFilter = await page.locator('[data-testid="evf-row"][data-kind="earnings"]').allInnerTexts();
         await page.locator('[data-testid="evf-kind-earnings"]').click();
@@ -3102,6 +3104,7 @@ async function runBuild(browser, label, dir) {
       workerState.ip = null;
       const all = rows.join(' | ');
       ok('P5-5.5: the event feed shows AAPL earnings, ex-date and payment from the Worker', !err && /AAPL earnings/.test(all) && /AAPL ex-dividend/.test(all) && /AAPL dividend payment/.test(all), err || all.slice(0, 400));
+      ok('F-09: Events says that AAPL pays more per share, with both amounts', !err && /AAPL pays 3\.8% more per share/.test(change) && /0\.26 before, now 0\.27 USD/.test(change), err || change);
       ok('P5-5.5: switching a type off hides its rows', !err && afterFilter.length === 0, afterFilter);
       ok('P5-5.5: the ICS export has the events (RFC 5545) and leaves amounts out by default', /^BEGIN:VCALENDAR\r\n/.test(ics) && /SUMMARY:AAPL earnings/.test(ics) && /DTSTART;VALUE=DATE:\d{8}/.test(ics) && !/Consensus EPS/.test(ics) && /END:VCALENDAR\r\n$/.test(ics), ics.slice(0, 300));
     }

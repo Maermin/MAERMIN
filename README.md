@@ -89,7 +89,7 @@ Sources (read 2026-10-03): [Parqet pricing](https://parqet.com/pricing) · [Parq
 | **Dividends** | Calendar view, 12-month forecast, auto-fetch from Yahoo Finance · quality & safety scoring per payer (payout ratio, growth streak, dividend growth, coverage, cut-risk flag) with an aggregated portfolio dividend-health value · **yield-on-cost** per payer over the FIFO cost basis |
 | **Trade Journal** | Investment thesis and notes per position |
 | **Budget & spending** | Bank CSV exports (Sparkasse, ING, DKB, N26 and generic) or bank sync: categories with rules, split bookings, monthly budgets, a cash-flow Sankey and recurring payments - a ledger of its own, apart from your investments |
-| **Events** | One dated feed for what you hold and watch: earnings, ex-dividend and pay dates, splits, savings-plan dates, tax dates and ECB/Fed decisions · export as an .ics calendar (without amounts unless you choose) |
+| **Events** | One dated feed for what you hold and watch: earnings, ex-dividend and pay dates, splits, savings-plan dates, tax dates and ECB/Fed decisions · which of your shares now pay a higher or lower dividend, from the ex-date on · export as an .ics calendar (without amounts unless you choose) |
 | **Saving goals** | Target amount and date, linked to a portfolio or a tag or an amount you enter · glide path with expected return, ahead / on track / behind, the monthly amount needed from here, and a risk glide that lowers the share of risky assets towards the date |
 
 ### Analysis
