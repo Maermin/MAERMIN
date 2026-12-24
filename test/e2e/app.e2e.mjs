@@ -4103,6 +4103,66 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // "I need an amount" (cash-need.js, REVIEW 2026-12 F-03): two ways to raise an
+  // amount after tax, a holding left out, and an amount the book cannot raise.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    const r = {};
+    let err = '';
+    const shot = async (n) => { if (process.env.SHOT) { await page.waitForTimeout(400); await page.locator('[data-testid="cash-need-panel"]').screenshot({ path: process.env.SHOT + '-' + n + '.png' }); } };
+    const figure = async (id) => Number((await page.locator('[data-testid="' + id + '"] b').innerText()).replace(/[^0-9.-]/g, ''));
+    try {
+      await page.goto(base + '/index.html?demo');
+      await page.locator('nav.ui-rail').waitFor({ timeout: 30000 });
+      await page.keyboard.press('Escape');
+      // from the search, straight to the panel in the Tax report
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('need an amount');
+      await page.waitForTimeout(300);
+      await page.keyboard.press('Enter');
+      const card = page.locator('[data-testid="cash-need-panel"]');
+      await card.waitFor({ timeout: 15000 });
+      await page.waitForTimeout(400);
+      r.top = await card.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+      await card.locator('[data-testid="cn-amount"]').fill('5.000');
+      r.ms = Date.now();
+      await card.locator('[data-testid="cn-amount"]').press('Enter');
+      await card.locator('[data-testid="cn-result"]').waitFor({ timeout: 20000 });
+      r.ms = Date.now() - r.ms;
+      r.least = { net: await figure('cn-least-net'), tax: await figure('cn-least-tax'), n: await card.locator('[data-testid="cn-least"] [data-cn-sale]').count() };
+      r.mix = { net: await figure('cn-mix-net'), tax: await figure('cn-mix-tax'), n: await card.locator('[data-testid="cn-mix"] [data-cn-sale]').count() };
+      await shot('d');
+      const first = await card.locator('[data-testid="cn-least"] [data-cn-sale]').first().getAttribute('data-cn-sale');
+      await card.locator('.ui-cn__pick > summary').click();
+      await card.locator('[data-cn-pick="' + first + '"]').first().click();
+      r.cleared = await card.locator('[data-testid="cn-result"]').count();
+      await card.locator('[data-testid="cn-run"]').click();
+      await card.locator('[data-testid="cn-result"]').waitFor({ timeout: 20000 });
+      r.left = await card.locator('[data-cn-sale="' + first + '"]').count();
+      await card.locator('[data-testid="cn-date"]').fill((new Date().getFullYear() + 1) + '-12-01');
+      await card.locator('[data-testid="cn-run"]').click();
+      await card.locator('[data-testid="cn-result"]').waitFor({ timeout: 20000 });
+      r.next = await figure('cn-least-tax');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(500);
+      r.wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      await shot('m');
+      await card.locator('[data-testid="cn-amount"]').fill('9000000');
+      await card.locator('[data-testid="cn-run"]').click();
+      await card.locator('[data-testid="cn-error"]').waitFor({ timeout: 20000 });
+      r.short = await card.locator('[data-testid="cn-error"]').innerText();
+    } catch (e) { err = e.message.split('\n')[0]; }
+    ok('Cash need: two ways leave at least 5,000 after tax, the first with the lower tax', !err && r.top >= 60 && r.top < 400 && r.least.net >= 4999.99 && r.mix.net >= 4999.99 && r.least.tax <= r.mix.tax + 0.01 && r.mix.n > r.least.n, err || JSON.stringify(r));
+    ok('Cash need: a holding left out is not sold; a later date never costs more', !err && r.cleared === 0 && r.left === 0 && Number.isFinite(r.next), err || JSON.stringify(r));
+    ok('Cash need: too much says what is possible; no sideways scrolling on a phone', !err && /Not enough/.test(r.short) && r.wide <= 0, err || JSON.stringify(r));
+    if (process.env.SHOT) console.log('cash need', JSON.stringify(r));
+    ok('no page errors in the cash-need session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // Tax year in steps (tax-steps.js): the checklist above the Tax tabs, its
   // links into the report, and the report's contents list.
   {

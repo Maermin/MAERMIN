@@ -2700,6 +2700,11 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-taxp__box { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .ui-taxp__box .ui-actions { margin-top: 0; }
 .ui-taxp__strong { font-weight: 800; }
+/* "I need an amount": the two ways side by side, one below the other on a phone */
+.ui-cn__ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-4); align-items: start; }
+.ui-cn__way { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.ui-cn__way h4, .ui-cn__way > p { margin: 0; }
+.ui-cn__pick > summary { cursor: pointer; padding: var(--space-3) 0; }
 .ui-taxp__fund { justify-content: flex-start; flex-wrap: wrap; }
 .ui-taxp__fund > b:first-child { min-width: 7rem; color: var(--text); }
 .ui-taxp__fund > .ui-btn { margin-left: auto; }
