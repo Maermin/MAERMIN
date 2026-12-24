@@ -4448,7 +4448,10 @@ async function runBuild(browser, label, dir) {
       r.closed = await pop.count() === 0;
       r.focus = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-term'));
       // the page scrolls by itself while content loads: the popover follows its
-      // button and closes only when the button has left the window
+      // button and closes only when the button has left the window. Centred first: at the
+      // lower edge (where a retried click may scroll it) 60 px would take it out of sight.
+      await btn.evaluate((b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.waitForTimeout(200);
       await btn.click(); await pop.waitFor({ timeout: 5000 });
       const gap = () => page.evaluate(() => { const p = document.querySelector('[data-testid="glossary-pop"]'), b = document.querySelector('[data-testid="ov-returns"] .mx-term__info[data-term="xirr"]'); return p ? Math.round(p.getBoundingClientRect().top - b.getBoundingClientRect().bottom) : null; });
       const y0 = await page.evaluate(() => scrollY);
