@@ -8,8 +8,13 @@
 // bank notice) when the list was written (2026-10); the others come from
 // open-source FinTS clients and are confirmed on first use with the product id.
 // More hosts: the Worker variable FINTS_EXTRA_HOSTS (comma-separated host names).
+//
+// The Sparkassen pattern names each region: with a free part after "s-fints-pt-"
+// anyone could register a domain that matches. Regions as in the bank list of
+// hbci4java (2026-12); a host of another region goes into FINTS_EXTRA_HOSTS.
+const SPARKASSEN_REGIONS = 'bb|be|bw|by|hb|hh|hs|li|mv|ni|rl|rp|sh|sl|sn|st|th|wl';
 export const FINTS_BANKS = [
-  { id: 'sparkasse', name: 'Sparkasse / Landesbank (s-fints-pt)', hostPattern: '^banking-[a-z0-9]+\\.s-fints-pt-[a-z0-9]+\\.de$', url: '', urlHint: 'https://banking-xx1.s-fints-pt-xx.de/fints30', confirmed: true },
+  { id: 'sparkasse', name: 'Sparkasse / Landesbank (s-fints-pt)', hostPattern: '^banking(-[a-z0-9]+)?\\.s-fints-pt-(' + SPARKASSEN_REGIONS + ')\\.de$', url: '', urlHint: 'https://banking-xx1.s-fints-pt-xx.de/fints30', confirmed: true },
   { id: 'atruvia1', name: 'Volksbanken Raiffeisenbanken, Sparda, PSD (Atruvia fints1)', host: 'fints1.atruvia.de', url: 'https://fints1.atruvia.de/cgi-bin/hbciservlet', confirmed: true },
   { id: 'atruvia2', name: 'Volksbanken Raiffeisenbanken (Atruvia fints2)', host: 'fints2.atruvia.de', url: 'https://fints2.atruvia.de/cgi-bin/hbciservlet', confirmed: true },
   { id: 'dkb', name: 'DKB', host: 'fints.dkb.de', url: 'https://fints.dkb.de/fints', confirmed: true },

@@ -336,7 +336,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
           : e('p', { className: 'ui-muted' }, __('shNoAgg', 'No shared snapshots in the aggregate yet.'))) : null),
 
       e('p', { className: 'ui-note' },
-        __('shPrivacy', 'Privacy: snapshots are validated against a hard allowlist on this device AND on the Worker before storage - only percentages and scores can travel. Published snapshots carry a random id, no account and no IP, and expire after 90 days. To limit abuse the Worker counts publishes per IP address for one day.')));
+        __('shPrivacy', 'Privacy: snapshots are validated against a hard allowlist on this device AND on the Worker before storage - only percentages and scores can travel. Published snapshots carry a random id, no account and no IP, and expire after 90 days. To limit abuse the Worker counts publishes and new sync accounts per IP address and deletes the counts after about a day.')));
   }
 
   var api = {

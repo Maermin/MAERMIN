@@ -2389,7 +2389,7 @@ taSparer: 'Sparerpauschbetrag',
     shBenchmark: 'Anonymous benchmark',
     shCompareAll: 'Compare vs all shared snapshots',
     shNoAgg: 'No shared snapshots in the aggregate yet.',
-    shPrivacy: 'Privacy: snapshots are validated against a hard allowlist on this device AND on the Worker before storage - only percentages and scores can travel. Published snapshots carry a random id, no account and no IP, and expire after 90 days. To limit abuse the Worker counts publishes per IP address for one day.',
+    shPrivacy: 'Privacy: snapshots are validated against a hard allowlist on this device AND on the Worker before storage - only percentages and scores can travel. Published snapshots carry a random id, no account and no IP, and expire after 90 days. To limit abuse the Worker counts publishes and new sync accounts per IP address and deletes the counts after about a day.',
 
     // P2-2 benchmark, rolling risk, factors (analytics-views.js)
     avNoBenchData: 'No benchmark data',
@@ -6996,7 +6996,7 @@ taSparer: 'Sparerpauschbetrag',
     shBenchmark: 'Anonymer Vergleich',
     shCompareAll: 'Mit allen geteilten Ständen vergleichen',
     shNoAgg: 'Noch keine geteilten Stände in der Auswertung.',
-    shPrivacy: 'Privatsphäre: Stände werden vor dem Speichern auf diesem Gerät UND im Worker gegen eine feste Positivliste geprüft – nur Prozente und Werte werden übertragen. Veröffentlichte Stände tragen eine zufällige ID, kein Konto und keine IP und laufen nach 90 Tagen ab. Gegen Missbrauch zählt der Worker Veröffentlichungen pro IP-Adresse für einen Tag.',
+    shPrivacy: 'Privatsphäre: Stände werden vor dem Speichern auf diesem Gerät UND im Worker gegen eine feste Positivliste geprüft – nur Prozente und Werte werden übertragen. Veröffentlichte Stände tragen eine zufällige ID, kein Konto und keine IP und laufen nach 90 Tagen ab. Gegen Missbrauch zählt der Worker Veröffentlichungen und neue Sync-Konten pro IP-Adresse und löscht die Zählung nach etwa einem Tag.',
 
     // P2-2 benchmark, rolling risk, factors (analytics-views.js)
     avNoBenchData: 'Keine Benchmark-Daten',

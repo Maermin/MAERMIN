@@ -3,8 +3,9 @@
 // Do not edit by hand; change cf-worker/*.js and rebuild.
 
 // cf-worker/fints-banks.js
+var SPARKASSEN_REGIONS = "bb|be|bw|by|hb|hh|hs|li|mv|ni|rl|rp|sh|sl|sn|st|th|wl";
 var FINTS_BANKS = [
-  { id: "sparkasse", name: "Sparkasse / Landesbank (s-fints-pt)", hostPattern: "^banking-[a-z0-9]+\\.s-fints-pt-[a-z0-9]+\\.de$", url: "", urlHint: "https://banking-xx1.s-fints-pt-xx.de/fints30", confirmed: true },
+  { id: "sparkasse", name: "Sparkasse / Landesbank (s-fints-pt)", hostPattern: "^banking(-[a-z0-9]+)?\\.s-fints-pt-(" + SPARKASSEN_REGIONS + ")\\.de$", url: "", urlHint: "https://banking-xx1.s-fints-pt-xx.de/fints30", confirmed: true },
   { id: "atruvia1", name: "Volksbanken Raiffeisenbanken, Sparda, PSD (Atruvia fints1)", host: "fints1.atruvia.de", url: "https://fints1.atruvia.de/cgi-bin/hbciservlet", confirmed: true },
   { id: "atruvia2", name: "Volksbanken Raiffeisenbanken (Atruvia fints2)", host: "fints2.atruvia.de", url: "https://fints2.atruvia.de/cgi-bin/hbciservlet", confirmed: true },
   { id: "dkb", name: "DKB", host: "fints.dkb.de", url: "https://fints.dkb.de/fints", confirmed: true },
@@ -137,7 +138,17 @@ async function walletSnapshot(chain, address, fetchJson) {
 // cf-worker/push.js
 var VAPID_KEY = "push:vapid";
 var BOX_PREFIX = "push:box:";
-var PUSH_LIMITS = { messages: 100, prices: 20, bodyBytes: 4096, horizonDays: 400, sendsPerRun: 300 };
+var PUSH_LIMITS = {
+  messages: 100,
+  prices: 20,
+  bodyBytes: 4096,
+  horizonDays: 400,
+  sendsPerRun: 300,
+  // per run: one box cannot use up the run, and what is left waits for the next one
+  sendsPerBox: 10,
+  priceLookups: 20,
+  runMs: 15 * 6e4
+};
 var DEFAULT_SUBJECT = "https://github.com/Maermin/MAERMIN";
 var PUSH_HOSTS = [
   /^fcm\.googleapis\.com$/,
@@ -208,8 +219,12 @@ function metadata(box) {
   const n = box.messages.reduce((m, x) => m === 0 || x.at < m ? x.at : m, 0);
   return { n, p: box.prices.length };
 }
-async function saveBox(env, id, box) {
-  await env.SYNC.put(BOX_PREFIX + id, JSON.stringify(box), { metadata: metadata(box) });
+async function saveBox(env, id, box, now) {
+  const until = Math.max((box.updated || now) + PUSH_LIMITS.horizonDays * 864e5, now + 864e5);
+  await env.SYNC.put(BOX_PREFIX + id, JSON.stringify(box), { metadata: metadata(box), expiration: Math.floor(until / 1e3) });
+}
+function retryLater(status) {
+  return status === 0 || status === 429 || status >= 500;
 }
 var OPS = /* @__PURE__ */ new Set(["gt", "lt", "gte", "lte"]);
 function validBody(b) {
@@ -263,7 +278,7 @@ async function handlePush(env, body, now, canCreate) {
     rules.push({ kind, symbol, op: p.op, threshold, body: p.body });
   }
   if (!existing && canCreate && !await canCreate()) return { status: 429, body: { error: "too many new boxes today" } };
-  await saveBox(env, id, { tokenHash, endpoint: body.endpoint, messages, prices: rules, updated: now });
+  await saveBox(env, id, { tokenHash, endpoint: body.endpoint, messages, prices: rules, updated: now }, now);
   return { status: 200, body: { ok: true, messages: messages.length, prices: rules.length } };
 }
 function crossed(price, op, threshold) {
@@ -279,62 +294,100 @@ async function runPushCron(env, now, deps) {
     if (!priceCache.has(k)) priceCache.set(k, await deps.price(kind, symbol).catch(() => null));
     return priceCache.get(k);
   };
+  const active = [];
   let cursor;
   do {
     const page = await env.SYNC.list({ prefix: BOX_PREFIX, cursor });
     cursor = page.list_complete ? void 0 : page.cursor;
-    for (const k of page.keys) {
-      const meta = k.metadata || {};
-      if (!(meta.n && meta.n <= now || meta.p > 0)) continue;
-      if (out.sent + out.failed >= PUSH_LIMITS.sendsPerRun) return out;
-      const id = k.name.slice(BOX_PREFIX.length);
-      const box = await env.SYNC.get(k.name, { type: "json" });
-      if (!box) continue;
-      let changed = false, gone = false;
-      const keep = [];
-      for (const m of box.messages) {
-        if (m.at > now || gone) {
-          keep.push(m);
-          continue;
-        }
-        changed = true;
-        if (m.at < now - m.ttl * 1e3) continue;
-        const st = await deliver(env, box.endpoint, m.body, m, now).catch(() => 0);
-        if (st >= 200 && st < 300) out.sent++;
-        else out.failed++;
-        if (st === 404 || st === 410) gone = true;
-      }
-      box.messages = keep;
-      const rules = [];
-      for (const r of box.prices) {
-        if (gone) break;
-        out.checked++;
-        const p = await priceOf(r.kind, r.symbol);
-        if (p == null || !crossed(p, r.op, r.threshold)) {
-          rules.push(r);
-          continue;
-        }
-        changed = true;
-        const st = await deliver(env, box.endpoint, r.body, { ttl: 86400, urgency: "high" }, now).catch(() => 0);
-        if (st >= 200 && st < 300) out.sent++;
-        else {
-          out.failed++;
-          if (st !== 404 && st !== 410) rules.push(r);
-        }
-        if (st === 404 || st === 410) gone = true;
-      }
-      box.prices = gone ? [] : rules;
-      if (gone) {
-        await env.SYNC.delete(k.name);
-        out.removed++;
-      } else if (changed) await saveBox(env, id, box);
-    }
+    page.keys.forEach((k) => {
+      const m = k.metadata || {};
+      if (m.n && m.n <= now || m.p > 0) active.push({ name: k.name, due: !!(m.n && m.n <= now), prices: m.p > 0 });
+    });
   } while (cursor);
+  const start = active.length ? Math.floor(now / PUSH_LIMITS.runMs) % active.length : 0;
+  const boxes = active.slice(start).concat(active.slice(0, start));
+  const full = () => out.sent + out.failed >= PUSH_LIMITS.sendsPerRun;
+  for (const k of boxes) {
+    if (!k.due) continue;
+    if (full()) return out;
+    const box = await env.SYNC.get(k.name, { type: "json" });
+    if (!box) {
+      k.prices = false;
+      continue;
+    }
+    let gone = false, tried = 0;
+    const keep = [], before = box.messages.length;
+    for (const m of box.messages) {
+      if (m.at > now || gone) {
+        keep.push(m);
+        continue;
+      }
+      if (m.at < now - m.ttl * 1e3) continue;
+      if (tried >= PUSH_LIMITS.sendsPerBox) {
+        keep.push(m);
+        continue;
+      }
+      tried++;
+      const st = await deliver(env, box.endpoint, m.body, m, now).catch(() => 0);
+      if (st >= 200 && st < 300) out.sent++;
+      else out.failed++;
+      if (st === 404 || st === 410) gone = true;
+      else if (retryLater(st)) keep.push(m);
+    }
+    if (gone) {
+      await env.SYNC.delete(k.name);
+      out.removed++;
+      k.prices = false;
+      continue;
+    }
+    if (keep.length !== before) {
+      box.messages = keep;
+      await saveBox(env, k.name.slice(BOX_PREFIX.length), box, now);
+    }
+    k.box = box;
+  }
+  for (const k of boxes) {
+    if (!k.prices) continue;
+    if (full()) return out;
+    const box = k.box || await env.SYNC.get(k.name, { type: "json" });
+    if (!box) continue;
+    let gone = false, changed = false;
+    const rules = [];
+    for (const r of box.prices) {
+      if (gone) break;
+      if (!priceCache.has(r.kind + ":" + r.symbol) && priceCache.size >= PUSH_LIMITS.priceLookups) {
+        rules.push(r);
+        continue;
+      }
+      out.checked++;
+      const p = await priceOf(r.kind, r.symbol);
+      if (p == null || !crossed(p, r.op, r.threshold)) {
+        rules.push(r);
+        continue;
+      }
+      const st = await deliver(env, box.endpoint, r.body, { ttl: 86400, urgency: "high" }, now).catch(() => 0);
+      if (st >= 200 && st < 300) {
+        out.sent++;
+        changed = true;
+      } else {
+        out.failed++;
+        if (st === 404 || st === 410) gone = true;
+        else rules.push(r);
+      }
+    }
+    if (gone) {
+      await env.SYNC.delete(k.name);
+      out.removed++;
+    } else if (changed) {
+      box.prices = rules;
+      await saveBox(env, k.name.slice(BOX_PREFIX.length), box, now);
+    }
+  }
   return out;
 }
 
 // cf-worker/worker.js
-var WORKER_VERSION = "2026.10.15";
+var WORKER_VERSION = "2026.10.16";
 var WORKER_ACTIONS = [
   "yf",
   "yfsearch",
@@ -1344,6 +1397,13 @@ var SyncRoom = class {
     this.state = state;
     this.env = env;
   }
+  // Set by the 'share' instance only (planShareCleanup).
+  async alarm() {
+    await this.state.blockConcurrencyWhile(async () => {
+      const storage = this.state.storage, now = Date.now();
+      if (await clearShareCounters(storage, now)) await storage.setAlarm(now + 36e5);
+    });
+  }
   async fetch(request) {
     let body;
     try {
@@ -1363,6 +1423,7 @@ var SyncRoom = class {
           }
         }
         shareOut = await shareRoomOp(storage, body, Date.now());
+        if (body.op === "publish" || body.op === "newAccount") await planShareCleanup(storage, Date.now());
       });
       return new Response(JSON.stringify(shareOut), { status: 200, headers: { "Content-Type": "application/json" } });
     }
@@ -1754,16 +1815,19 @@ function shareClientKey(request) {
 function utcDay(now) {
   return new Date(now).toISOString().slice(0, 10);
 }
+function dropExpired(map, cutoff) {
+  for (const [k, v] of map) {
+    if (!v.length || v[v.length - 1] <= cutoff) map.delete(k);
+  }
+}
 function hitAndCheck(map, key, now, limit) {
   const cutoff = now - limit.windowMs;
   const arr = (map.get(key) || []).filter((t) => t > cutoff);
   arr.push(now);
   map.delete(key);
   map.set(key, arr);
+  dropExpired(map, cutoff);
   if (map.size > limit.maxClients) {
-    for (const [k, v] of map) {
-      if (!v.length || v[v.length - 1] <= cutoff) map.delete(k);
-    }
     for (const [k, v] of map) {
       if (map.size <= limit.maxClients) break;
       if (k !== key && v.length < limit.max) map.delete(k);
@@ -1807,6 +1871,26 @@ function resetShareLimits() {
 }
 function notePublishForTest(ip) {
   hitAndCheck(_pubHits, shareClientKey(new Request("https://x/", { headers: { "CF-Connecting-IP": ip } })), Date.now(), PUBLISH_LIMIT);
+}
+async function clearShareCounters(storage, now) {
+  let left = false;
+  for (const [name, limit] of [["hits", PUBLISH_LIMIT], ["newAcctHits", NEW_ACCOUNT_LIMIT]]) {
+    const had = await storage.get(name);
+    if (!had) continue;
+    const map = new Map(Object.entries(had));
+    dropExpired(map, now - limit.windowMs);
+    if (map.size) left = true;
+    await storage.put(name, Object.fromEntries(map));
+  }
+  const contrib = await storage.get("contrib");
+  if (contrib && contrib.day !== utcDay(now)) await storage.put("contrib", { day: utcDay(now), keys: {} });
+  else if (contrib && Object.keys(contrib.keys).length) left = true;
+  return left;
+}
+async function planShareCleanup(storage, now) {
+  if (typeof storage.setAlarm !== "function") return;
+  if (await storage.getAlarm()) return;
+  await storage.setAlarm(now + 36e5);
 }
 async function shareRoomOp(storage, body, now) {
   if (body.op === "aggregate") return await storage.get("agg") || { count: 0, sums: {} };

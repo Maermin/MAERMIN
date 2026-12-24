@@ -23,7 +23,9 @@
 
 const VAPID_KEY = 'push:vapid';
 const BOX_PREFIX = 'push:box:';
-export const PUSH_LIMITS = { messages: 100, prices: 20, bodyBytes: 4096, horizonDays: 400, sendsPerRun: 300 };
+export const PUSH_LIMITS = { messages: 100, prices: 20, bodyBytes: 4096, horizonDays: 400, sendsPerRun: 300,
+  // per run: one box cannot use up the run, and what is left waits for the next one
+  sendsPerBox: 10, priceLookups: 20, runMs: 15 * 60000 };
 const DEFAULT_SUBJECT = 'https://github.com/Maermin/MAERMIN';
 
 // The browser vendors' push services. Anything else is refused, so the relay
@@ -95,9 +97,15 @@ function metadata(box) {
   const n = box.messages.reduce((m, x) => (m === 0 || x.at < m ? x.at : m), 0);
   return { n, p: box.prices.length };
 }
-async function saveBox(env, id, box) {
-  await env.SYNC.put(BOX_PREFIX + id, JSON.stringify(box), { metadata: metadata(box) });
+// A box that no device has renewed for the longest reminder horizon is dropped
+// by KV itself (the app renews its box whenever it runs).
+async function saveBox(env, id, box, now) {
+  const until = Math.max((box.updated || now) + PUSH_LIMITS.horizonDays * 86400000, now + 86400000);
+  await env.SYNC.put(BOX_PREFIX + id, JSON.stringify(box), { metadata: metadata(box), expiration: Math.floor(until / 1000) });
 }
+// No answer, "too many requests" or a fault at the push service: try again in
+// the next run, until the message has missed its window.
+function retryLater(status) { return status === 0 || status === 429 || status >= 500; }
 
 const OPS = new Set(['gt', 'lt', 'gte', 'lte']);
 function validBody(b) {
@@ -156,7 +164,7 @@ export async function handlePush(env, body, now, canCreate) {
     rules.push({ kind, symbol, op: p.op, threshold, body: p.body });
   }
   if (!existing && canCreate && !(await canCreate())) return { status: 429, body: { error: 'too many new boxes today' } };
-  await saveBox(env, id, { tokenHash, endpoint: body.endpoint, messages, prices: rules, updated: now });
+  await saveBox(env, id, { tokenHash, endpoint: body.endpoint, messages, prices: rules, updated: now }, now);
   return { status: 200, body: { ok: true, messages: messages.length, prices: rules.length } };
 }
 
@@ -176,43 +184,61 @@ export async function runPushCron(env, now, deps) {
     if (!priceCache.has(k)) priceCache.set(k, await deps.price(kind, symbol).catch(() => null));
     return priceCache.get(k);
   };
+  const active = [];
   let cursor;
   do {
     const page = await env.SYNC.list({ prefix: BOX_PREFIX, cursor });
     cursor = page.list_complete ? undefined : page.cursor;
-    for (const k of page.keys) {
-      const meta = k.metadata || {};
-      if (!((meta.n && meta.n <= now) || meta.p > 0)) continue;
-      if (out.sent + out.failed >= PUSH_LIMITS.sendsPerRun) return out;
-      const id = k.name.slice(BOX_PREFIX.length);
-      const box = await env.SYNC.get(k.name, { type: 'json' });
-      if (!box) continue;
-      let changed = false, gone = false;
-      const keep = [];
-      for (const m of box.messages) {
-        if (m.at > now || gone) { keep.push(m); continue; }
-        changed = true;
-        if (m.at < now - m.ttl * 1000) continue; // missed its window
-        const st = await deliver(env, box.endpoint, m.body, m, now).catch(() => 0);
-        if (st >= 200 && st < 300) out.sent++; else out.failed++;
-        if (st === 404 || st === 410) gone = true;
-      }
-      box.messages = keep;
-      const rules = [];
-      for (const r of box.prices) {
-        if (gone) break;
-        out.checked++;
-        const p = await priceOf(r.kind, r.symbol);
-        if (p == null || !crossed(p, r.op, r.threshold)) { rules.push(r); continue; }
-        changed = true;
-        const st = await deliver(env, box.endpoint, r.body, { ttl: 86400, urgency: 'high' }, now).catch(() => 0);
-        if (st >= 200 && st < 300) out.sent++; else { out.failed++; if (st !== 404 && st !== 410) rules.push(r); }
-        if (st === 404 || st === 410) gone = true;
-      }
-      box.prices = gone ? [] : rules;
-      if (gone) { await env.SYNC.delete(k.name); out.removed++; }
-      else if (changed) await saveBox(env, id, box);
-    }
+    page.keys.forEach((k) => { const m = k.metadata || {}; if ((m.n && m.n <= now) || m.p > 0) active.push({ name: k.name, due: !!(m.n && m.n <= now), prices: m.p > 0 }); });
   } while (cursor);
+  // Each run starts at another box, so no box is always the last one served.
+  const start = active.length ? Math.floor(now / PUSH_LIMITS.runMs) % active.length : 0;
+  const boxes = active.slice(start).concat(active.slice(0, start));
+  const full = () => out.sent + out.failed >= PUSH_LIMITS.sendsPerRun;
+
+  // First what is due, for every box; price checks come after that.
+  for (const k of boxes) {
+    if (!k.due) continue;
+    if (full()) return out;
+    const box = await env.SYNC.get(k.name, { type: 'json' });
+    if (!box) { k.prices = false; continue; }
+    let gone = false, tried = 0;
+    const keep = [], before = box.messages.length;
+    for (const m of box.messages) {
+      if (m.at > now || gone) { keep.push(m); continue; }
+      if (m.at < now - m.ttl * 1000) continue; // missed its window
+      if (tried >= PUSH_LIMITS.sendsPerBox) { keep.push(m); continue; }
+      tried++;
+      const st = await deliver(env, box.endpoint, m.body, m, now).catch(() => 0);
+      if (st >= 200 && st < 300) out.sent++; else out.failed++;
+      if (st === 404 || st === 410) gone = true;
+      else if (retryLater(st)) keep.push(m);
+    }
+    if (gone) { await env.SYNC.delete(k.name); out.removed++; k.prices = false; continue; }
+    if (keep.length !== before) { box.messages = keep; await saveBox(env, k.name.slice(BOX_PREFIX.length), box, now); }
+    k.box = box; // KV may still answer with the old record: go on with this one
+  }
+
+  for (const k of boxes) {
+    if (!k.prices) continue;
+    if (full()) return out;
+    const box = k.box || await env.SYNC.get(k.name, { type: 'json' });
+    if (!box) continue;
+    let gone = false, changed = false;
+    const rules = [];
+    for (const r of box.prices) {
+      if (gone) break;
+      // over the limit for this run: the rule waits
+      if (!priceCache.has(r.kind + ':' + r.symbol) && priceCache.size >= PUSH_LIMITS.priceLookups) { rules.push(r); continue; }
+      out.checked++;
+      const p = await priceOf(r.kind, r.symbol);
+      if (p == null || !crossed(p, r.op, r.threshold)) { rules.push(r); continue; }
+      const st = await deliver(env, box.endpoint, r.body, { ttl: 86400, urgency: 'high' }, now).catch(() => 0);
+      if (st >= 200 && st < 300) { out.sent++; changed = true; }
+      else { out.failed++; if (st === 404 || st === 410) gone = true; else rules.push(r); }
+    }
+    if (gone) { await env.SYNC.delete(k.name); out.removed++; }
+    else if (changed) { box.prices = rules; await saveBox(env, k.name.slice(BOX_PREFIX.length), box, now); }
+  }
   return out;
 }

@@ -119,6 +119,36 @@ function kvEnv() {
 
   // ---- shared price Worker and missing storage --------------------------------------
   const po = await worker.fetch(new Request('https://w.example/?action=push', { method: 'POST', body: '{"op":"key"}' }), { PRICE_ONLY: '1' }, { waitUntil() {} });
+  // ---- a fault at the push service, and boxes of others ----
+  { const e2 = kvEnv(), nowMs = Date.now(), k2 = (await call(e2, { op: 'key' })).body.publicKey;
+    const set = (b, extra) => P.handlePush(e2, Object.assign({ op: 'set', box: b.padEnd(20, 'x'), token, key: k2, endpoint, messages: [] }, extra), nowMs);
+    const msg = await cipher('m'), at = (ms) => new Date(nowMs + ms).toISOString(), noPrice = { price: async () => null };
+    const left = (b) => { const v = e2.kv.get('push:box:' + b.padEnd(20, 'x')); return v ? JSON.parse(v.value).messages.length : null; };
+    await set('retry', { messages: [{ at: at(0), body: msg, ttl: 3600 }] });
+    for (const status of [503, 429]) { pushStatus = status; await P.runPushCron(e2, nowMs + 1000, noPrice); ok('push service answers ' + status + ': the reminder is kept', left('retry') === 1); }
+    pushStatus = 201; const again = await P.runPushCron(e2, nowMs + 900000, noPrice);
+    ok('... and sent once in the next run', again.sent === 1 && left('retry') === 0, again);
+    await set('late', { messages: [{ at: at(0), body: msg, ttl: 60 }] });
+    pushStatus = 503; await P.runPushCron(e2, nowMs + 120000, noPrice);
+    ok('a reminder past its window is not kept', left('late') === 0);
+    await set('bad', { messages: [{ at: at(0), body: msg, ttl: 3600 }] });
+    pushStatus = 400; await P.runPushCron(e2, nowMs + 1000, noPrice); pushStatus = 201;
+    ok('a refused reminder (400) is not repeated', left('bad') === 0);
+    // many foreign price rules, one reminder of the owner behind them
+    for (let i = 0; i < 6; i++) await set('a' + i, { prices: Array.from({ length: 20 }, (_, n) => ({ kind: 'yahoo', symbol: 'S' + i + 'N' + n, op: 'gt', threshold: 1, body: msg })) });
+    await set('zowner', { messages: [{ at: at(0), body: msg, ttl: 3600 }], prices: [{ kind: 'yahoo', symbol: 'MINE', op: 'gt', threshold: 1, body: msg }] });
+    const order = [], seen = new Set(); const realNow = globalThis.fetch;
+    globalThis.fetch = async (u, i) => { order.push('send'); return realNow(u, i); };
+    const looked = []; const price = async (kind, sym) => { order.push('price'); looked.push(sym); seen.add(sym); return null; };
+    await P.runPushCron(e2, nowMs + 1000, { price });
+    ok('due reminders go out before any price is asked', order[0] === 'send' && left('zowner') === 0, order.slice(0, 3));
+    ok('one run asks for a limited number of prices', looked.length === P.PUSH_LIMITS.priceLookups, looked.length);
+    for (let n = 1; n < 8; n++) await P.runPushCron(e2, nowMs + 1000 + n * 900000, { price });
+    ok('every box gets its turn', seen.has('MINE'), seen.size);
+    globalThis.fetch = realNow;
+    await set('many', { messages: Array.from({ length: 30 }, () => ({ at: at(0), body: msg, ttl: 86400 })) });
+    const m1 = await P.runPushCron(e2, nowMs + 1000, noPrice);
+    ok('one box sends at most 10 per run, the rest follows', m1.sent === 10 && left('many') === 20, m1); }
   ok('the shared price Worker refuses push (403)', po.status === 403);
   ok('without KV: 501', (await call({}, { op: 'key' })).status === 501);
   let cronRan = false;
