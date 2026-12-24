@@ -34,7 +34,7 @@
     "portfolio-health.js": 4,
     "pwa.js": 1,
     "renderer-components.js": 4,
-    "renderer.js": 9,
+    "renderer.js": 8,
     "risk-analytics-view-v2.js": 1,
     "rules-engine.js": 6,
     "savings-plan-executor.js": 4,
@@ -42,7 +42,8 @@
     "simulator-view.js": 2,
     "statements.js": 1,
     "tax-report-builder.js": 12,
-    "ticker-validation.js": 49
+    "ticker-validation.js": 49,
+    "transaction-dialog.js": 1
   },
   "locale": {
     "dividend-data-service.js": 1,
