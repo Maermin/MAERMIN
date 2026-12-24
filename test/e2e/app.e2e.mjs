@@ -4132,6 +4132,18 @@ async function runBuild(browser, label, dir) {
       await page.goto(base + '/index.html?demo');
       await page.locator('nav.ui-rail').waitFor({ timeout: 30000 });
       await page.keyboard.press('Escape');
+      // closing a dialog hands the focus to the page without moving it (smooth scrolling needs a moment to show)
+      // twice: the first time nothing had the focus, the second time the page itself
+      r.moved = [];
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.press('Control+k');
+        await page.locator('.command-palette').waitFor({ timeout: 5000 });
+        await page.keyboard.press('Escape');
+        await page.locator('.command-palette').waitFor({ state: 'detached', timeout: 5000 });
+        await page.waitForTimeout(700);
+        r.moved.push(await page.evaluate(() => Math.round(window.scrollY)));
+      }
+      r.focus = await page.evaluate(() => (document.activeElement || {}).id);
       // from the search, straight to the panel in the Tax report
       await page.keyboard.press('Control+k');
       await page.keyboard.type('need an amount');
@@ -4169,6 +4181,7 @@ async function runBuild(browser, label, dir) {
       await card.locator('[data-testid="cn-error"]').waitFor({ timeout: 20000 });
       r.short = await card.locator('[data-testid="cn-error"]').innerText();
     } catch (e) { err = e.message.split('\n')[0]; }
+    ok('closing the search leaves the page where it was, with the focus on it', !err && r.moved.join() === '0,0' && r.focus === 'main', err || JSON.stringify(r));
     ok('Cash need: two ways leave at least 5,000 after tax, the first with the lower tax', !err && r.top >= 60 && r.top < 400 && r.least.net >= 4999.99 && r.mix.net >= 4999.99 && r.least.tax <= r.mix.tax + 0.01 && r.mix.n > r.least.n, err || JSON.stringify(r));
     ok('Cash need: a holding left out is not sold; a later date never costs more', !err && r.cleared === 0 && r.left === 0 && Number.isFinite(r.next), err || JSON.stringify(r));
     ok('Cash need: too much says what is possible; no sideways scrolling on a phone', !err && /Not enough/.test(r.short) && r.wide <= 0, err || JSON.stringify(r));
