@@ -1107,6 +1107,15 @@ function InvestmentTracker() {
       return VP.build(txs, closeSeriesEUR, { today: window.MaerminUtils.todayISO(), exchangeRate, fxAt, live: pathInputs.live, splits: pathInputs.splits, events: pathInputs.events, only: (extra && extra.only) || null, clearing: clearing || null, gross: !!(extra && extra.gross) });
     } catch (e) { console.warn('[HISTORY] value path failed:', e && e.message); return null; }
   };
+  // Year in review and annual report: the amounts booked up to a day.
+  const yearFigures = (txs, asOf) => window.MaerminReturnFigures.compute(txs, { securitiesValueEUR: 0, exchangeRate, fxAt, today: asOf });
+  // F-06: one year of all portfolios as a PDF; cash counts where every portfolio tracks it (like the Overview).
+  const createAnnualReport = (year) => {
+    const AR = window.MaerminAnnualReport;
+    const cash = window.MaerminLedger.viewClearing(clearingByPf, (portfolios || []).map(p => p.id)).merged;
+    return AR.download(AR.build({ year, today: window.MaerminUtils.todayISO(), transactions, figures: yearFigures, exchangeRate, fxAt,
+      path: buildValuePath(transactions, cash), pathOf: (key) => buildValuePath(transactions, null, { only: key }) }));
+  };
   // P5-2.2: held funds with a daily close history (replay targets). A fund =
   // the user's fund-type classification, else the look-through heuristic.
   const heldFunds = useMemo(() => {
@@ -3486,7 +3495,8 @@ function InvestmentTracker() {
           // Audit 2026-10-24 feature 8: one calendar year from the Returns figures (year-review.js).
           window.MaerminYearReview && window.MaerminReturnFigures && React.createElement(window.MaerminYearReview.Panel, {
             transactions, formatPrice, getCurrencySymbol, privacyMode,
-            figures: (txs, asOf) => window.MaerminReturnFigures.compute(txs, { securitiesValueEUR: 0, exchangeRate, fxAt, today: asOf }),
+            figures: yearFigures,
+            annualReport: window.MaerminAnnualReport && createAnnualReport,
             snapshots: window.MaerminSnapshots, snapshotState: window.MaerminSnapshots ? window.MaerminSnapshots.load() : null
           })) : renderAnalyticsPlaceholder(t.navPerformance || 'Performance');
 
