@@ -73,7 +73,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
   function gcLink(token, institutionId, redirect, relay) {
     var body = { redirect: redirect, institution_id: institutionId, reference: 'maermin-' + Date.now().toString(36), user_language: 'DE' };
     return relay({ method: 'POST', url: GC + '/requisitions/', headers: Object.assign({ 'Content-Type': 'application/json' }, gcAuth(token)), body: JSON.stringify(body) })
-      .then(function (d) { if (!d || !d.id || !d.link) throw AggError(__('agErrUpstream', 'unexpected answer from the provider'), 'upstream'); return { requisitionId: d.id, link: d.link }; });
+      .then(function (d) { if (!d || !d.id || !/^https:\/\//i.test(str(d.link))) throw AggError(__('agErrUpstream', 'unexpected answer from the provider'), 'upstream'); return { requisitionId: d.id, link: d.link }; });
   }
   function gcStatus(token, requisitionId, relay) {
     return relay({ method: 'GET', url: GC + '/requisitions/' + requisitionId + '/', headers: gcAuth(token) })

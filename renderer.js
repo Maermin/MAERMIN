@@ -4204,11 +4204,12 @@ function InvestmentTracker() {
     // TWR: the active portfolio's path when the view is that portfolio, else a
     // path for the view; it includes cash only when every portfolio in the view
     // keeps a clearing account (P5-1.4).
+    const ovClearing = () => overviewMode === activePortfolioId ? activeClearing
+      : memoBy('ovClearing', [clearingByPf, overviewMode, portfolios], () => window.MaerminLedger.viewClearing(clearingByPf, isAllMode ? (portfolios || []).map(p => p.id) : [overviewMode]));
     const ovFigures = () => memoBy('ovFigures', [overviewTransactions, stats.totalValue, clearingByPf, closeSeriesEUR, fetchedPrices, exchangeRate, fxAt, corpActionsRev, overviewMode, activePortfolioId, valuePath], () => {
       const RF = window.MaerminReturnFigures;
       if (!RF) return null;
-      const vc = overviewMode === activePortfolioId ? activeClearing
-        : window.MaerminLedger.viewClearing(clearingByPf, isAllMode ? (portfolios || []).map(p => p.id) : [overviewMode]);
+      const vc = ovClearing();
       const path = overviewMode === activePortfolioId ? valuePath : buildValuePath(overviewTransactions, vc.merged);
       return RF.compute(overviewTransactions, { securitiesValueEUR: stats.totalValue, exchangeRate, fxAt, today: window.MaerminUtils.todayISO(),
         valuePath: path, clearings: vc.clearings });
@@ -4253,6 +4254,22 @@ function InvestmentTracker() {
       );
       const totalVal = list.reduce((s, p) => s + p.value, 0) || stats.totalValue || 0;
       return { CLASS, catList, catMeta, green, red, gray, glyph, tileInk, money, fmtPct, pxv, list, totalVal };
+    };
+
+    // F-01: why the value changed, from the same daily closes as the value path.
+    // It belongs to the value chart: shown and hidden with it, right below it
+    // (below the pair when "What it is made of" stands next to the chart).
+    const whatHappened = () => {
+      const VA = window.MaerminValueAttribution;
+      if (!VA || !overviewTransactions.length || !Object.keys(closeSeriesEUR).length) return null;
+      const find = (h) => ovListData().list.find((p) => p.cat === h.category && String(p.sym).toUpperCase() === String(h.symbol).toUpperCase());
+      const nameOf = (h) => { const p = find(h), tx = p ? null : overviewTransactions.find((x) => x.symbolName && String(x.symbol || '').toUpperCase() === String(h.symbol).toUpperCase()); return (p && p.name) || (tx && tx.symbolName) || h.symbol; };
+      return React.createElement(VA.WhatHappened, {
+        transactions: overviewTransactions, series: closeSeriesEUR, live: pathInputs.live, splits: pathInputs.splits, events: pathInputs.events,
+        clearings: ovClearing().clearings, exchangeRate, fxAt, privacy: privacyMode, nameOf,
+        onPick: (h) => { const p = find(h); setPositionDetail({ sym: h.symbol, name: nameOf(h), cat: h.category, amount: p ? p.amount : 0, avgPrice: p && p.amount > 0 ? p.cost / p.amount : 0 }); },
+        onMore: overviewMode === activePortfolioId ? () => setActiveView('returns') : null
+      });
     };
 
     // P4-7: the Overview sections as thunks, rendered in the saved order.
@@ -4686,7 +4703,11 @@ function InvestmentTracker() {
 
       // The sections, in the order set in Customize Overview (P4-7). B-4: the hero
       // and "What it is made of" sit side by side when they follow each other.
-      React.createElement('div', { className: 'ui-ov-grid' }, ovOrder.map((id, i) => ovSlot(i))),
+      React.createElement('div', { className: 'ui-ov-grid' }, ovOrder.map((id, i) => {
+        const chart = ovOrder.indexOf('valueChart'), at = dashVis('composition') && ovOrder[chart + 1] === 'composition' ? chart + 1 : chart;
+        const why = i === at && dashVis('valueChart') ? whatHappened() : null;
+        return why ? React.createElement(React.Fragment, { key: 'ov-w-' + id }, ovSlot(i), React.createElement('div', null, why)) : ovSlot(i);
+      })),
       renderPositionModal(),
 
       // Options book (no new tab): tracked separately from the shared positions

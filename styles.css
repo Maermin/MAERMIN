@@ -1772,6 +1772,8 @@ button.ui-status:hover { background: var(--surface-2); color: var(--text); }
 .ui-ov-block { display: flex; flex-direction: column; gap: var(--space-3); }
 .ui-ov-block__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .ui-ov-block__title { margin: 0; font-size: var(--type-heading); font-weight: 600; color: var(--text); }
+.ui-wh__lead { margin: 0 0 var(--space-3); color: var(--text); }
+.ui-wh__sum b { font-weight: 700; color: var(--text); }
 .ui-ov-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--gap-cards); }
 .ui-muted { color: var(--text-dim); font-size: var(--type-body); margin: 0; }
 .ui-pad { padding: var(--space-4) var(--space-5); }

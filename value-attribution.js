@@ -27,6 +27,10 @@
 //              detail: { dividends, interest, withholding, tradeFees }, missing: [{ key, symbol, category }],
 //              flows: [{ d, amount }] money in (+) / out (−) per day, oldest first }
 //   periodStart(period, today, transactions?)  '1M' | '3M' | 'YTD' | '1Y' | 'MAX'
+//   Result.holdings = [{ key, symbol, category, amount }] what each holding's price
+//              did, without currency; they add up to realized + unrealized
+//   explain(result, n) → the answer to "What happened?": the n largest losses and
+//              gains by holding, the rest, currency, income, costs; adds up to profit
 //   biggest(parts) → { key, amount } the largest profit source (signed) | null
 //
 // The measured book follows the value path (value-path.js) exactly: holdings
@@ -197,7 +201,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     Object.keys(covered).forEach(function (k) { ptr[k] = 0; });
     var px = function (k) { return price[k] > 0 ? price[k] : (tradePx[k] || 0); };
     var valueNow = function () { var v = 0; Object.keys(qty).forEach(function (k) { if (qty[k] > EPS) v += qty[k] * px(k); }); return v; };
-    var market = 0, v0 = null;
+    var market = 0, v0 = null, moved = {};
+    // every price move goes through here: the total and the holding it belongs to
+    var gain = function (k, a, currency) { if (currency) parts.fx += a; else market += a; moved[k] = (moved[k] || 0) + (currency ? -a : a); };
     dates.forEach(function (d) {
       if (v0 === null && d > start) v0 = valueNow();
       var counts = d > start;
@@ -214,9 +220,9 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         if (d === today && live[k] > 0) { price[k] = live[k]; var rl = rateAt(cur, d); local[k] = rl > 0 ? live[k] / rl : null; }
         var q = qty[k] || 0, r = String(cur).toUpperCase() === 'EUR' ? 1 : rateAt(cur, d);
         if (q > EPS && counts) {
-          market += q * (px(k) - before);
+          gain(k, q * (px(k) - before));
           // the rate moves first (on the local price held), then the local price
-          if (r > 0 && lastRate[k] > 0 && localBefore > 0 && price[k] > 0) parts.fx += q * localBefore * (r - lastRate[k]);
+          if (r > 0 && lastRate[k] > 0 && localBefore > 0 && price[k] > 0) gain(k, q * localBefore * (r - lastRate[k]), true);
         }
         lastRate[k] = r > 0 ? r : lastRate[k];
       });
@@ -227,7 +233,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         if (tr.buy) {
           qty[tr.k] = held + tr.qty;
           if (!counts) return;
-          market += tr.qty * (p - tr.unit);
+          gain(tr.k, tr.qty * (p - tr.unit));
           parts.fees += tr.fee; detail.tradeFees += tr.fee;
           parts.income -= tr.acc; detail.interest -= tr.acc; // accrued interest paid is negative interest
           if (!tr.own || gift) moveIn(d, tr.qty * tr.unit + (tr.own ? 0 : tr.fee + tr.acc));
@@ -238,7 +244,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         var fee = tr.fee * (sold / tr.qty);
         qty[tr.k] = held - sold;
         if (!counts) return;
-        market += sold * (tr.unit - p);
+        gain(tr.k, sold * (tr.unit - p));
         parts.fees += fee; detail.tradeFees += fee;
         var acc = tr.acc * (sold / tr.qty);
         parts.income += acc; detail.interest += acc;
@@ -265,6 +271,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (Math.abs(parts.residual) < 1e-7) parts.residual = 0;
     return { start: start, end: end, startValue: startValue, endValue: endValue, change: change,
       profit: change - parts.moneyIn + parts.moneyOut, cash: anyCash, parts: parts, detail: detail, missing: missing,
+      holdings: Object.keys(moved).map(function (k) { return { key: k, symbol: meta[k].symbol, category: meta[k].category, amount: moved[k] }; }),
       flows: Object.keys(flowDay).sort().filter(function (d) { return Math.abs(flowDay[d]) > 1e-9; }).map(function (d) { return { d: d, amount: flowDay[d] }; }) };
   }
 
@@ -297,6 +304,19 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       if (Math.abs(a) >= 0.005 && (!best || Math.abs(a) > Math.abs(best.amount))) best = { key: k, amount: a };
     });
     return best;
+  }
+
+  function explain(res, n) {
+    var max = n || 3, all = res.holdings.filter(function (h) { return Math.abs(h.amount) >= 0.005; });
+    var side = function (dir) { return all.filter(function (h) { return h.amount * dir > 0; }).sort(function (a, b) { return Math.abs(b.amount) - Math.abs(a.amount); }).slice(0, max); };
+    // the side that decided the period comes first
+    var top = res.profit < 0 ? side(-1).concat(side(1)) : side(1).concat(side(-1));
+    var rest = all.filter(function (h) { return top.indexOf(h) < 0; });
+    // all price moves, so that the lines add up even to the fractions left out above
+    var prices = res.parts.realized + res.parts.unrealized;
+    return { profit: res.profit, change: res.change, flow: res.parts.moneyIn - res.parts.moneyOut, top: top, restCount: rest.length,
+      rest: prices - top.reduce(function (s, h) { return s + h.amount; }, 0),
+      fx: res.parts.fx, income: res.parts.income, costs: -(res.parts.fees + res.parts.taxes), residual: res.parts.residual };
   }
 
   function labelOf(k) {
@@ -381,7 +401,48 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     return e(UIC.Card, { 'data-testid': 'value-attribution', title: __('vaTitle', 'Profit by source'), headingLevel: 'h3', action: periods, className: 'ui-chart' }, body);
   }
 
-  var api = { compute: compute, periodStart: periodStart, biggest: biggest, PARTS: PARTS, PERIODS: PERIODS, Panel: Panel };
+  // ---- "What happened?" on the Overview ----------------------------------------
+  // props: as Panel, plus nameOf(holding), onPick(holding), onMore()
+  function WhatHappened(props) {
+    var React = window.React, e = React.createElement, UIC = window.MaerminComponents, I18N = window.MaerminI18n;
+    var sP = React.useState('1M'), period = sP[0], setPeriod = sP[1];
+    var today = window.MaerminUtils.todayISO();
+    var res = React.useMemo(function () {
+      try {
+        return compute(props.transactions, props.series, { start: periodStart(period, today, props.transactions), today: today,
+          exchangeRate: props.exchangeRate, fxAt: props.fxAt, live: props.live, splits: props.splits, events: props.events, clearings: props.clearings || {} });
+      } catch (err) { return null; }
+    }, [props.transactions, props.series, props.clearings, props.live, props.splits, props.events, props.exchangeRate, props.fxAt, period, today]);
+    if (!res || !(res.startValue || res.endValue)) return null;
+    var x = explain(res), hide = props.privacy;
+    var amount = function (a) { var r = Math.round(a * 100) / 100; return hide ? '••••••' : (r > 0 ? '+' : r < 0 ? '−' : '') + I18N.money(Math.abs(r)); };
+    var tone = function (a) { return a >= 0.005 ? 'tone-gain' : a <= -0.005 ? 'tone-loss' : ''; };
+    var row = function (id, label, a, h) {
+      var name = h && props.onPick ? e('button', { type: 'button', className: 'ui-link', onClick: function () { props.onPick(h); } }, label) : e('span', null, label);
+      return e('li', { key: id, 'data-testid': 'wh-' + id, className: 'ui-rows__row' }, name, e('b', { className: ['num', tone(a)].join(' ').trim() }, amount(a)));
+    };
+    var shown = function (a) { return Math.abs(a) >= 0.005; };
+    return e(UIC.Card, { 'data-testid': 'what-happened', title: __('whTitle', 'What happened?'), className: 'ui-wh',
+      action: e(UIC.Segmented, { label: __('vaPeriod', 'Period'), value: period, size: 'sm', onChange: setPeriod,
+        options: PERIODS.map(function (p) { return { value: p, label: p === 'MAX' ? __('vaMax', 'Max') : p === 'YTD' ? __('vaYtd', 'YTD') : p, attrs: { 'data-testid': 'wh-period-' + p } }; }) }) },
+      // a new period is a new list: changed figures would flash like price ticks (motion.js)
+      e('div', { key: period }, e('p', { className: 'ui-wh__lead', 'data-testid': 'wh-lead' }, shown(x.flow)
+        ? __('whLead', 'The value changed by {change}: {flow} through money in and out, {profit} through gains and losses.', { change: amount(x.change), flow: amount(x.flow), profit: amount(x.profit) })
+        : __('whLeadNoFlow', 'The value changed by {change}, all of it through gains and losses.', { change: amount(x.change) })),
+      e('ul', { className: 'ui-rows' },
+        x.top.map(function (h) { return row('h-' + h.key, props.nameOf ? props.nameOf(h) : h.symbol, h.amount, h); }),
+        x.restCount || shown(x.rest) ? row('rest', __('whRest', '{n} other {n:holding|holdings}', { n: x.restCount }), x.rest) : null,
+        shown(x.fx) ? row('fx', labelOf('fx'), x.fx) : null,
+        shown(x.income) ? row('income', labelOf('income'), x.income) : null,
+        shown(x.costs) ? row('costs', __('whCosts', 'Fees and taxes'), x.costs) : null,
+        Math.abs(x.residual) >= 0.5 ? row('residual', labelOf('residual'), x.residual) : null,
+        e('li', { key: 'sum', 'data-testid': 'wh-sum', className: ['ui-rows__row', 'ui-wh__sum'].join(' ') }, e('b', null, __('whSum', 'Gains and losses')), e('b', { className: ['num', tone(x.profit)].join(' ').trim() }, amount(x.profit))))),
+      res.missing.length ? e('p', { className: 'ui-note' }, __('vaMissing', 'Not priced, so not measured: {list}.', { list: res.missing.map(function (m) { return m.symbol; }).join(', ') })) : null,
+      e('p', { className: 'ui-note' }, res.cash ? __('whNoteCash', 'Per holding: the price move without currency.') : __('whNote', 'Per holding: the price move without currency. Purchases count as money in, sales and payouts as money out.'),
+        props.onMore ? [' ', e('button', { key: 'more', type: 'button', className: 'ui-link', onClick: props.onMore }, __('whMore', 'All sources →'))] : null));
+  }
+
+  var api = { explain: explain, WhatHappened: WhatHappened, compute: compute, periodStart: periodStart, biggest: biggest, PARTS: PARTS, PERIODS: PERIODS, Panel: Panel };
   if (typeof window !== 'undefined') window.MaerminValueAttribution = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

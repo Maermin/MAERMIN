@@ -649,6 +649,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       'no-rows': __('ltFileNoRows', 'The file has a holdings header but no holdings below it.'),
       'weights': __('ltFileWeights', 'The weights in the file do not add up to a fund (about 100 %).'),
       'old-xls': __('ltFileOldXls', 'Old Excel 97 format - open it and save it as .xlsx or .csv, then import again.'),
+      'too-large': __('ltFileTooLarge', 'This file is too large for a holdings file. Check that you picked the right one.'),
       'no-inflate': __('ltFileNoInflate', 'This browser cannot open .xlsx files - save the file as .csv and import that.')
     };
     function importFile(root, file) {
