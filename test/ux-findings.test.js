@@ -169,7 +169,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   }
 
   // ---- L-4: the stale chip is a button ----------------------------------------
-  ok('L-4: the "N stale" chip is a real button', /dqHealth\.stale \+ dqHealth\.missing\) > 0 && React\.createElement\('button'/.test(read('renderer.js')));
+  ok('L-4: the "N stale" chip is a real button', /dqHealth\.stale \+ dqHealth\.missing\) > 0 && React\.createElement\('button'/.test(read('overview-view.js')));
 
   // ---- L-5: the savings-plan form asks before discarding -----------------------
   {

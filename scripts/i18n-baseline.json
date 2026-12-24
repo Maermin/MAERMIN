@@ -28,6 +28,7 @@
     "monte-carlo-engine.js": 2,
     "motion.js": 1,
     "options-engine.js": 2,
+    "overview-view.js": 1,
     "pdf-import.js": 15,
     "performance-cards.js": 1,
     "performance-map.js": 2,
