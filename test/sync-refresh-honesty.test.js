@@ -110,8 +110,9 @@ const txs = () => JSON.parse(localStorage.getItem('transactions') || '[]');
   ok('no storage: ... and no request goes out', transport._gets() === g1);
   transport._mode('ok');
   await Sync.sync();
+  const settled = new Promise((res) => Sync.onChange((ev) => { if (ev.type === 'done' || ev.type === 'error') res(); }));
   ok('no storage: a sync the user starts still runs, and its success re-enables background syncs', !Sync.getState().lastError && Sync.scheduleSync(10) === true);
-  await new Promise((res) => setTimeout(res, 60));
+  await settled; // that background sync, however long it takes: the next check starts its own
 
   // A Worker that never answers must not hold the app back.
   transport._mode('hang');
