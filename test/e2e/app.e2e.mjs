@@ -2123,6 +2123,50 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // U-03, U-04, U-06: a new vault finds the PDF import and the encrypted
+  // backup, and "Next up" does not open with central-bank dates
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 1000 } });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    await createVault(page, base);
+    await page.evaluate(() => { localStorage.setItem('maermin_onboarded', '1'); localStorage.setItem('maermin_ui_mode', 'advanced'); localStorage.setItem('maermin_schema_version', String(window.MaerminMigrations.LATEST)); });
+    await page.waitForTimeout(1500);
+    let err = '', next = '', tile = '', hint = '', drop = '', file = '', dialog = '';
+    const shot = async (n) => { if (!process.env.SHOT) return; for (const [k, w, h] of [['d', 1366, 1000], ['m', 390, 844]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT + '-' + n + '-' + k + '.png' }); } await page.setViewportSize({ width: 1366, height: 1000 }); await page.waitForTimeout(300); };
+    try {
+      await unlock(page, base);
+      await page.keyboard.press('Escape');
+      const nx = page.locator('[data-testid="ov-next"]');
+      next = (await nx.count()) ? await nx.innerText() : '';
+      await shot('home');
+      await openView(page, 'data');
+      const pdf = page.getByRole('button', { name: 'Select broker PDF statement' });
+      tile = await pdf.innerText({ timeout: 8000 });
+      hint = await page.getByRole('button', { name: 'Select broker DEGIRO' }).innerText();
+      await shot('tiles');
+      await pdf.click();
+      drop = await page.locator('.ui-bi-drop').innerText();
+      await page.getByRole('radio', { name: /Export & Backup/ }).click();
+      await shot('export');
+      const dl = page.waitForEvent('download', { timeout: 8000 });
+      await page.locator('[data-testid="dm-vault-backup"]').click();
+      const d = await dl;
+      file = d.suggestedFilename();
+      const chooser = page.waitForEvent('filechooser', { timeout: 5000 });
+      await page.getByRole('button', { name: /Restore from file/ }).click();
+      await (await chooser).setFiles(await d.path());
+      dialog = await page.locator('[data-testid="restore-dialog"]').innerText({ timeout: 8000 });
+    } catch (e) { err = e.message.split('\n')[0]; }
+    ok('U-06: no central-bank dates in "Next up" of an empty vault', /once you have bookings/.test(next) && !/rate decision/.test(next), err || next);
+    ok('U-04: a PDF tile names the banks, DEGIRO says CSV or PDF', /ING, DKB, Comdirect/.test(tile) && /or PDF/.test(hint) && /Drag PDF/.test(drop), err || [tile, hint, drop].join(' | '));
+    ok('U-03: the encrypted backup is offered next to "Restore from file"', /^maermin-vault-backup-/.test(file), err || file);
+    ok('U-03: "Restore from file" opens the encrypted backup and asks for its password', /Password or recovery code/.test(dialog), err || dialog);
+    ok('no page errors in the import and backup session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // T-09, T-13: the German computation names staking income and treats
   // Xetra-Gold as a private sale; T-08: Austria does not tax a CoinTracking swap
   {

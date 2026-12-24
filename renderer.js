@@ -1690,7 +1690,7 @@ function InvestmentTracker() {
     try { H.autoRequest(); } catch (e) { /* best effort */ }
     if (!window.MaerminBus) return;
     return window.MaerminBus.on('storage:save-failed', () => {
-      addToast(__('shSaveFailedToast', 'Your last change could not be saved: browser storage is full or blocked. Make a backup now (Settings → Backup vault).'), 'error', 20000);
+      addToast(__('shSaveFailedToast', 'Your last change could not be saved: browser storage is full or blocked. Make a backup now (Settings → Backup vault (encrypted)).'), 'error', 20000);
     });
   }, [demoMode]);
 
@@ -2514,12 +2514,12 @@ function InvestmentTracker() {
     }).catch((e) => addToast(__('backupFailedMsg', 'Backup failed: {msg}', { msg: (e && e.message) || (t.error || 'Error') }), 'error'));
   };
 
+  const encryptedBackupReady = () => !!(window.MaerminStorage && window.MaerminStorage.exportEncryptedBackup && window.MaerminStorage.isEnabled && window.MaerminStorage.isEnabled());
   const createBackup = () => {
     if (!window.MaerminBackup) { addToast(__('backupEngineMissing', 'Backup engine not loaded'), 'error'); return; }
     // The full backup is PLAIN JSON (all transactions, net worth, taxpayer name
     // and tax ID). With an encrypted vault, point to the encrypted backup first.
-    const encryptedAvailable = !!(window.MaerminStorage && window.MaerminStorage.exportEncryptedBackup && window.MaerminStorage.isEnabled && window.MaerminStorage.isEnabled());
-    if (encryptedAvailable) {
+    if (encryptedBackupReady()) {
       askConfirm({
         title: t.backupPlainTitle || 'Create an unencrypted backup?',
         message: t.backupPlainWarning || 'This file is NOT encrypted: anyone with it can read all your data, including taxpayer name and tax ID.\n\nFor an encrypted copy use Settings → "Backup vault (encrypted)".',
@@ -3176,6 +3176,7 @@ function InvestmentTracker() {
 
     // R3.4: the view frame; the title is in the page header
     const UIC = window.MaerminComponents;
+    const vaultOn = encryptedBackupReady();
     return React.createElement('div', { className: 'ui-view' },
       React.createElement('p', { className: 'ui-view__lead' },
         __('dmIntro', 'Export, import, backup your data or use the Broker Import Wizard to import from supported brokers.')
@@ -3205,14 +3206,17 @@ function InvestmentTracker() {
       // ── Export & Backup ──────────────────────────────────────────────────
       section === 'export' && React.createElement(UIC.Card, { title: __('dmExportBackup', 'Export & Backup'), subtitle: __('dmTxInDb', '{n} {n:transaction|transactions} in database.', { n: transactions.length }) },
         React.createElement('div', { className: 'ui-actions' },
-          React.createElement(UIC.Button, { variant: 'primary', icon: 'download', onClick: createBackup }, __('dmJsonBackup', 'JSON Backup'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmFullRestore', '— full restore'))),
+          // The encrypted copy is the one to keep; the same one as in Settings.
+          vaultOn && React.createElement(UIC.Button, { variant: 'primary', icon: 'download', 'data-testid': 'dm-vault-backup', onClick: downloadVaultBackup }, t.backupVault || 'Backup vault (encrypted)'),
+          React.createElement(UIC.Button, { variant: vaultOn ? 'secondary' : 'primary', icon: 'download', onClick: createBackup }, __('dmJsonBackup', 'JSON Backup'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmFullRestore', '— full restore'))),
           React.createElement(UIC.Button, { icon: 'download', onClick: exportData }, __('dmExportCsv', 'Export CSV'), ' ', React.createElement('span', { className: 'ui-btn__hint' }, __('dmSpreadsheet', '— spreadsheet'))),
           // The chosen file opens in the restore dialog (handleImport).
           React.createElement(UIC.Button, { 'data-testid': 'restore-from-file', icon: 'upload', disabled: importing,
             onClick: () => pickTextFile('.json,application/json', (txt) => handleImport(txt)) }, __('dmRestoreFile', 'Restore from file…'))
         ),
         React.createElement('p', { className: 'ui-note' },
-          __('dmBackupHint', 'The JSON backup is not encrypted. For an encrypted copy use the account menu → Backup vault (encrypted).'))
+          vaultOn ? __('dmBackupHint', 'Keep the encrypted backup: it opens only with your password or recovery code. The JSON backup is not encrypted. "Restore from file" reads both.')
+            : __('dmBackupHintPlain', 'The JSON backup is not encrypted: anyone with the file can read it.'))
       ),
 
       // ── Manual Import ────────────────────────────────────────────────────
@@ -4391,7 +4395,8 @@ function InvestmentTracker() {
           try {
             return EF.build({ today: window.MaerminUtils.todayISO(), held, watched: [], earnings: [], dividends: inp.dividends, splits: CA && CA.load ? (CA.load().actions || []) : [],
               plans: read('maermin_savings_plans', '[]') || [], vap: inp.vap, crypto: inp.crypto, ira: inp.ira, jurisdiction: taxJurisdiction },
-              { days: 120, amounts: !privacyMode, money: moneyInEUR, num: (v, d) => I.num(v, d), date: (d) => I.date(d) }).slice(0, 5);
+              { days: 120, amounts: !privacyMode, money: moneyInEUR, num: (v, d) => I.num(v, d), date: (d) => I.date(d) })
+              .filter((ev) => transactions.length || ev.kind !== 'macro').slice(0, 5); // rate decisions say nothing to an empty portfolio
           } catch (e) { return []; }
         });
         return React.createElement(UIC.Card, {
@@ -4404,7 +4409,8 @@ function InvestmentTracker() {
                 React.createElement('span', { className: 'ui-next__text' },
                   React.createElement('span', null, ev.title),
                   ev.detail ? React.createElement('span', { className: 'ui-next__detail' }, ev.detail) : null))))
-            : React.createElement('p', { className: 'ui-muted' }, __('ovNextNone', 'Nothing in the next 120 days.')));
+            : React.createElement('p', { className: 'ui-muted' }, transactions.length ? __('ovNextNone', 'Nothing in the next 120 days.')
+              : __('ovNextEmpty', 'Dividends, savings plans and tax dates appear here once you have bookings.')));
       },
       // B-4: the holdings map - area = value, colour = return since purchase.
       holdingsMap: () => {
