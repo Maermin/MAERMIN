@@ -105,5 +105,32 @@ ok('no history at all: no years and no growth rate', none.years.length === 0 && 
 const toEURtx = DH.backtest([{ sym: 'ALV.DE', shares: 0 }], hist, { years: 5, today: '2026-10-13' });
 ok('a holding without shares is not counted', toEURtx.years.length === 0);
 
+console.log('\nraises and cuts (F-09):');
+const pays = (rows) => rows.map(([date, amount]) => ({ date, amount }));
+const KOq = [['2025-03-14', 0.51], ['2025-06-13', 0.51], ['2025-09-15', 0.51], ['2025-12-01', 0.51]];
+const at = (rows, today) => DH.changes(pays(rows), { today });
+const up = at(KOq.concat([['2026-03-13', 0.53]]), '2026-04-01');
+ok('quarterly: a raise against the payment before', up && up.date === '2026-03-13' && up.from === 0.51 && up.to === 0.53 && near(up.pct, 0.53 / 0.51 - 1) && up.special === false, JSON.stringify(up));
+ok('quarterly: the next payment at the new level is not a second raise', at(KOq.concat([['2026-03-13', 0.53], ['2026-06-12', 0.53]]), '2026-07-01') === null);
+const cut = at(KOq.concat([['2026-03-13', 0.25]]), '2026-04-01');
+ok('quarterly: a cut', cut && near(cut.pct, 0.25 / 0.51 - 1));
+ok('a payment older than 120 days is no news', at(KOq.concat([['2026-03-13', 0.53]]), '2026-07-20') === null);
+ok('an ex-date still to come is not used', at(KOq.concat([['2026-03-13', 0.53]]), '2026-03-12') === null);
+ok('a special dividend between two regular ones is no raise', at(KOq.concat([['2026-01-10', 2]]), '2026-02-01') === null);
+ok('... and the regular one after it is no cut', at(KOq.concat([['2026-01-10', 2], ['2026-03-13', 0.51]]), '2026-04-01') === null);
+const big = at(KOq.concat([['2026-03-13', 1.51]]), '2026-04-01');
+ok('far more on the regular day may include a special dividend: marked', big && big.special === true);
+ok('... and back to normal is no cut', at(KOq.concat([['2026-03-13', 1.51], ['2026-06-12', 0.51]]), '2026-07-01') === null);
+ok('payouts that vary every quarter say nothing', at([['2025-03-14', 0.41], ['2025-06-13', 0.55], ['2025-09-15', 0.38], ['2025-12-01', 0.6], ['2026-03-13', 0.44]], '2026-04-01') === null);
+ok('less than 1 % is no news', at(KOq.concat([['2026-03-13', 0.514]]), '2026-04-01') === null);
+const mon = []; for (let m = 1; m <= 12; m++) mon.push(['2025-' + String(m).padStart(2, '0') + '-15', 0.26]);
+ok('monthly: a raise', near((at(mon.concat([['2026-01-15', 0.27]]), '2026-02-01') || {}).pct, 0.27 / 0.26 - 1));
+const alv = at([['2024-05-09', 13.8], ['2025-05-08', 15.4], ['2026-05-08', 17.1]], '2026-06-01');
+ok('yearly: against the year before', alv && alv.from === 15.4 && near(alv.pct, 17.1 / 15.4 - 1), JSON.stringify(alv));
+const azn = [['2024-08-08', 0.98], ['2025-02-20', 2.1], ['2025-08-07', 1.03], ['2026-02-19', 2.17]];
+ok('interim and final: the final one against last year\'s final one', near((at(azn, '2026-03-01') || {}).pct, 2.17 / 2.1 - 1), JSON.stringify(at(azn, '2026-03-01')));
+ok('yearly with a special dividend in between: silent', at([['2024-05-09', 10], ['2025-05-08', 10], ['2025-11-10', 4], ['2026-05-08', 12]], '2026-06-01') === null);
+ok('one payment or none: nothing', at([['2026-05-08', 12]], '2026-06-01') === null && DH.changes([], {}) === null && DH.changes(null, {}) === null);
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

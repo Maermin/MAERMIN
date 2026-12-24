@@ -28,6 +28,16 @@
 //     shares × that year's market dividends, yield = income / value at the
 //     prior year-end closes.
 //
+//   changes(divs [{ date, amount }], { today, days (120) })   F-09: did the payout
+//     per share go up or down lately? → { date, from, to, pct, special } | null
+//     The latest payment of the last `days` days. A payer with 4 or 12 payments
+//     a year is compared with the payment before, and only if the two before
+//     were equal; one with 1 or 2 with the payment a year before (interim and
+//     final dividends differ). Silent when the payment does not fit the rhythm
+//     (special dividends) or the change is below 1 %. `special`: up by more than
+//     half, which can be a special dividend paid on the regular day.
+//   loadMarket(workerUrl, symbols) → Promise({ symbol: Worker answer | { failed } })
+//
 //   View                       Dividends → History: the matrix (gross / net),
 //                              growth per payer and the backtest; the market
 //                              data comes from the Worker `yf` route (monthly,
@@ -183,6 +193,30 @@
     return out;
   }
 
+  var MIN_CHANGE = 0.01, SPECIAL = 0.5;
+  function changes(divs, opts) {
+    var today = todayISO(opts), back = opts && opts.days > 0 ? opts.days : 120;
+    var list = (divs || []).map(function (d) { return { date: ymd(d && d.date), amount: num(d && d.amount) }; })
+      .filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.amount > 0 && d.date <= today; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var n = list.length, p = list[n - 1];
+    if (n < 2 || days(p.date, today) > back) return null;
+    // payments in the year up to p, and in the year before that (a few days of slack: ex-dates move)
+    var within = function (lo, hi) { return list.filter(function (d) { var x = days(d.date, p.date); return x >= lo && x < hi; }).length; };
+    var count = within(0, 330), before = within(330, 695), ref = null;
+    if (count >= 3) {
+      var gap = days(list[n - 2].date, p.date), monthly = count >= 9;
+      var fits = monthly ? gap >= 18 && gap <= 45 : gap >= 60 && gap <= 125;
+      if (fits && n > 2 && Math.abs(list[n - 2].amount / list[n - 3].amount - 1) < 0.005) ref = list[n - 2];
+    } else if (count === before) {
+      list.forEach(function (d) { var off = Math.abs(days(d.date, p.date) - 365); if (off <= 45 && (!ref || off < Math.abs(days(ref.date, p.date) - 365))) ref = d; });
+    }
+    if (!ref) return null;
+    var pct = p.amount / ref.amount - 1;
+    if (Math.abs(pct) < MIN_CHANGE) return null;
+    return { date: p.date, from: ref.amount, to: p.amount, pct: pct, special: pct > SPECIAL };
+  }
+
   // --------------------------------------------------------------------------
   // React view: Dividends → History (matrix, growth, backtest)
   // --------------------------------------------------------------------------
@@ -193,6 +227,27 @@
       var done = false, timer = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, ms || 15000);
       fetch(url).then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
         .then(function (j) { if (!done) { done = true; clearTimeout(timer); resolve(j); } }, function (e) { if (!done) { done = true; clearTimeout(timer); reject(e); } });
+    });
+  }
+  function yfOf(sym) {
+    var suffix = {}, CH = window.MaerminCloseHistory;
+    try { suffix = JSON.parse(localStorage.getItem('maermin_symbol_suffix') || '{}') || {}; } catch (err) {}
+    return CH && CH.yfSymbol ? CH.yfSymbol('stocks', sym, suffix) : sym;
+  }
+  // The monthly history of each symbol, four at a time, once per session.
+  function loadMarket(workerUrl, symbols) {
+    var base = String(workerUrl || '').trim().replace(/\/+$/, '');
+    var queue = symbols.map(yfOf).filter(function (y, i, all) { return (!_market[y] || _market[y].failed) && all.indexOf(y) === i; }); // a failed one is asked again
+    function next() {
+      var y = queue.shift();
+      if (!y) return Promise.resolve();
+      return getJson(base + '?action=yf&symbol=' + encodeURIComponent(y) + '&interval=1mo&range=10y')
+        .then(function (j) { _market[y] = j && typeof j === 'object' ? j : { failed: true }; }, function () { _market[y] = { failed: true }; }).then(next);
+    }
+    return Promise.all([next(), next(), next(), next()]).then(function () {
+      var out = {};
+      symbols.forEach(function (s) { out[s] = _market[yfOf(s)] || { failed: true }; });
+      return out;
     });
   }
   function holdingsOf(portfolio) {
@@ -231,32 +286,11 @@
     var yrsState = React.useState(5), years = yrsState[0], setYears = yrsState[1];
     var mk = React.useState({ state: 'idle', rev: 0 }), market = mk[0], setMarket = mk[1];
 
-    var CH = window.MaerminCloseHistory;
-    var yfOf = function (sym) {
-      var suffix = {};
-      try { suffix = JSON.parse(localStorage.getItem('maermin_symbol_suffix') || '{}') || {}; } catch (err) {}
-      return CH && CH.yfSymbol ? CH.yfSymbol('stocks', sym, suffix) : sym;
-    };
     React.useEffect(function () {
       if (!workerUrl || !holdings.length) return undefined;
       var alive = true;
-      var need = holdings.map(function (h) { return yfOf(h.sym); }).filter(function (y) { return !_market[y]; });
-      if (!need.length) { setMarket({ state: 'ready', rev: Date.now() }); return undefined; }
-      setMarket({ state: 'loading', rev: 0 });
-      var queue = need.slice(), running = 0;
-      function next() {
-        if (!alive) return;
-        if (!queue.length && !running) { setMarket({ state: 'ready', rev: Date.now() }); return; }
-        while (running < 4 && queue.length) {
-          (function (y) {
-            running++;
-            getJson(workerUrl + '?action=yf&symbol=' + encodeURIComponent(y) + '&interval=1mo&range=10y')
-              .then(function (j) { _market[y] = j && typeof j === 'object' ? j : { failed: true }; }, function () { _market[y] = { failed: true }; })
-              .then(function () { running--; next(); });
-          })(queue.shift());
-        }
-      }
-      next();
+      if (holdings.some(function (h) { var m = _market[yfOf(h.sym)]; return !m || m.failed; })) setMarket({ state: 'loading', rev: 0 });
+      loadMarket(workerUrl, holdings.map(function (h) { return h.sym; })).then(function () { if (alive) setMarket({ state: 'ready', rev: Date.now() }); });
       return function () { alive = false; };
     }, [workerUrl, holdings]);
 
@@ -359,7 +393,7 @@
       card('div-backtest', __('dhBtTitle', 'Backtest of today\'s holdings'), __('dhBtSub', 'Your current shares as if held through each past year: the dividends they would have paid (before tax) and the yield on their value at the start of the year. Market data through your Worker; only symbols are sent.'), btBody, btRight));
   }
 
-  var api = { amountOf: amountOf, matrix: matrix, growth: growth, months: months, backtest: backtest };
+  var api = { amountOf: amountOf, matrix: matrix, growth: growth, months: months, backtest: backtest, changes: changes, loadMarket: loadMarket };
   api.View = View;
   if (typeof window !== 'undefined') window.MaerminDividendHistory = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

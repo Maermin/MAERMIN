@@ -2405,6 +2405,7 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-evf__date { color: var(--text-dim); font-size: var(--type-body); }
 .ui-evf__main { display: flex; flex-direction: column; min-width: 0; }
 .ui-evf__main b { color: var(--text); font-weight: 600; font-size: var(--type-body); display: inline-flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.ui-evf__main b.tone-gain { color: var(--gain); } .ui-evf__main b.tone-loss { color: var(--loss); }
 .ui-evf__main > span { color: var(--text-dim); font-size: var(--type-caption); }
 
 @media (max-width: 767px) {
