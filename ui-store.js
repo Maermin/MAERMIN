@@ -196,7 +196,10 @@
         if (below && below.node && below.node.isConnected && focusPanel(below.node)) return;
         var alt = live.current.restoreFocus ? live.current.restoreFocus() : null;
         if (alt && alt.isConnected && visible(alt) && focusEl(alt)) return;
-        focusEl(document.getElementById('main'));
+        // <main> starts below the header: without preventScroll the browser would
+        // scroll there smoothly and carry a jump made meanwhile past its target.
+        var main = document.getElementById('main');
+        if (main) main.focus({ preventScroll: true });
       };
     }, []);
 
