@@ -170,6 +170,38 @@ try {
   ok('no page errors with an older copy', p.a.errors.length === 0 && p.b.errors.length === 0, p.a.errors.concat(p.b.errors));
   await p.done();
 
+  console.log('portfolios and accounts added on both devices:');
+  {
+    const acct = (id, name, value) => ({ id, name, value, type: 'cash', currency: 'EUR' });
+    p = await pair({ transactions: [T(1)], maermin_portfolios: [{ id: 'default', name: 'Main' }, { id: 'x', name: 'Old one' }], maermin_networth_accounts: [acct('1', 'Everyday', 100), acct('2', 'Rainy day', 200)] });
+    await put(p.b, { maermin_portfolios: [{ id: 'default', name: 'Main' }, { id: 'b', name: 'From the phone' }], maermin_networth_accounts: [acct('1', 'Everyday', 150), acct('2', 'Rainy day', 200), acct('4', 'Phone account', 40)] });
+    await sync(p.b);
+    await p.a.evaluate((d) => { for (const k in d) localStorage.setItem(k, JSON.stringify(d[k])); }, { maermin_portfolios: [{ id: 'default', name: 'Main' }, { id: 'x', name: 'Old one' }, { id: 'a', name: 'From the laptop' }], maermin_networth_accounts: [acct('1', 'Everyday', 120), acct('2', 'Rainy day', 200), acct('3', 'Laptop account', 30)] });
+    await sync(p.a);
+    const note = p.a.getByText(/Changed on two devices since the last sync: Accounts \(Everyday\)\. This device/);
+    await note.first().waitFor({ timeout: 5000 }).catch(() => {});
+    ok('only the account changed on both is reported, by name', (await note.count()) > 0 && (await p.a.getByText(/last sync: .*Portfolios/).count()) === 0);
+    const shot = async (n) => {
+      if (!process.env.SHOTS) return;
+      await p.a.screenshot({ path: join(process.env.SHOTS, n + '-desktop.png') });
+      await p.a.setViewportSize({ width: 390, height: 844 }); await wait(400);
+      await p.a.screenshot({ path: join(process.env.SHOTS, n + '-phone.png') });
+      await p.a.setViewportSize({ width: 1300, height: 860 });
+    };
+    await shot('lists-note');
+    await sync(p.b); await wait(400);
+    const stored = (page) => page.evaluate(() => [JSON.parse(localStorage.getItem('maermin_portfolios')).map((x) => x.id).sort().join(), JSON.parse(localStorage.getItem('maermin_networth_accounts')).map((x) => x.name + x.value).sort().join()].join(' '));
+    const want = 'a,b,default Everyday120,Laptop account30,Phone account40,Rainy day200';
+    ok('both devices have everything; the portfolio deleted on one stays deleted', (await stored(p.a)) === want && (await stored(p.b)) === want, [await stored(p.a), await stored(p.b)]);
+    await p.a.locator('main, .mx-app').getByText('Net Worth', { exact: true }).first().click();
+    await p.a.getByText('Laptop account').first().waitFor({ timeout: 5000 }).catch(() => {});
+    const nw = await p.a.locator('main').innerText();
+    ok('the accounts of both devices are on the Net worth page', /Laptop account/.test(nw) && /Phone account/.test(nw), nw.slice(0, 300));
+    await shot('lists-networth');
+    ok('no page errors', p.a.errors.length === 0 && p.b.errors.length === 0, p.a.errors.concat(p.b.errors));
+    await p.done();
+  }
+
   console.log('a form is open while the other device\'s changes arrive:');
   p = await pair({ transactions: [T(1), T(2), T(3)] });
   await p.a.bringToFront();
@@ -207,11 +239,11 @@ try {
   await sync(p.a); await wait(300); await sync(p.b); await wait(300);
   ok('the other device ends with the same list', (await rows(p.b)) === '1(q50),4,5,6', await rows(p.b));
 
-  console.log('a list changed on both devices:');
+  console.log('the same portfolio renamed on both devices:');
   const portfolio = (id, name) => ({ id, name });
-  await p.b.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'Main'), portfolio('b', 'From B')]);
+  await p.b.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'From B')]);
   await sync(p.b);
-  await p.a.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'Main'), portfolio('a', 'From A')]);
+  await p.a.evaluate((l) => localStorage.setItem('maermin_portfolios', JSON.stringify(l)), [portfolio('default', 'From A')]);
   await sync(p.a);
   const toast = p.a.getByText(/Changed on two devices since the last sync: Portfolios/);
   await toast.first().waitFor({ timeout: 3000 }).catch(() => {});

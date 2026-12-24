@@ -13,8 +13,9 @@
 //
 // Concurrency: optimistic, revision-based. push() sends baseRev; the backend
 // rejects with 409 if its rev moved on (another device wrote). On conflict we
-// PULL, MERGE (transactions are unioned so entries are never lost; other keys
-// use last-write-wins by blob timestamp) and re-push. A conflict report is
+// PULL, MERGE (transactions are unioned so entries are never lost; lists
+// are merged by entry, sync-lists.js; other keys use last-write-wins by blob
+// timestamp) and re-push. A conflict report is
 // surfaced for the UI.
 //
 // Local data is written once, after the upload, in one step: the result is
@@ -170,7 +171,18 @@
   // stay out (no common base exists for them). Returns true when seeded.
   function seedBase(localSnap, state) {
     state = state || loadState();
-    if (loadBase() || !state || !state.lastHash) return false;
+    var have = loadBase();
+    if (have) {
+      // Written before lists were merged by entry: a list that still is what
+      // was synced last gives the hashes of its entries.
+      if (!have[ENTRIES] && Object.keys(have).length) {
+        localSnap = localSnap || buildSnapshot();
+        addEntries(have, localSnap.data, function (k) { return have[k] !== undefined && contentHash(String(localSnap.data[k])) === have[k]; });
+        if (have[ENTRIES]) saveBase(have);
+      }
+      return false;
+    }
+    if (!state || !state.lastHash) return false;
     localSnap = localSnap || buildSnapshot();
     var data = localSnap.data || {};
     var legacy = {};
@@ -181,6 +193,7 @@
     if (!keys) return false;
     var all = keyHashes(localSnap), base = {};
     keys.forEach(function (k) { base[k] = all[k]; });
+    addEntries(base, data, function (k) { return base[k] !== undefined; });
     saveBase(base);
     return true;
   }
@@ -362,25 +375,58 @@
     return { str: JSON.stringify(out), added: out.length - local.length };
   }
 
+  // ---- lists, entry by entry (sync-lists.js) ---------------------------------
+  function lists() {
+    if (typeof window !== 'undefined' && window.MaerminSyncLists) return window.MaerminSyncLists;
+    try { return require('./sync-lists.js'); } catch (e) { return null; }
+  }
+  // The merge base keeps the hashes of the entries under a name no key has.
+  var ENTRIES = '#entries';
+  function entryHashes(data, wanted) {
+    var L = lists(), out = {};
+    if (L) L.KEYS.forEach(function (k) {
+      var e = data[k] !== undefined && (!wanted || wanted(k)) ? L.entries(k, String(data[k]), contentHash) : null;
+      if (e) out[k] = e;
+    });
+    return out;
+  }
+  function addEntries(base, data, wanted) {
+    var e = entryHashes(data, wanted);
+    if (Object.keys(e).length) base[ENTRIES] = e;
+    return base;
+  }
+  // The merged list, its conflicts added to the report; null when the list can
+  // only be taken as a whole.
+  function mergeList(k, lv, rv, entries, preferRemote, conflicts) {
+    var L = lists(), m = L && entries ? L.merge(k, String(lv), String(rv), entries, preferRemote, contentHash) : null;
+    if (!m) return null;
+    ['local', 'remote'].forEach(function (side) {
+      if (m[side].length) conflicts.push({ key: k, resolution: side, conflict: true, entries: m[side].filter(Boolean) });
+    });
+    if (!m.local.length && !m.remote.length) conflicts.push({ key: k, resolution: 'merged' });
+    return m.str;
+  }
+
   // Per-key content hashes of a snapshot's data: recorded after every
   // successful sync as the common BASE for the next three-way merge.
   function keyHashes(snapshot) {
     var data = (snapshot && snapshot.data) || {}, out = {};
     Object.keys(data).forEach(function (k) { out[k] = contentHash(String(data[k])); });
-    return out;
+    return addEntries(out, data);
   }
 
   // Three-way merge. With `base` (the per-key hashes of the last synced state)
   // each non-transaction key takes the side that actually CHANGED since then:
-  // only remote changed -> remote, only local -> local. Only a true conflict
-  // (both changed) falls back to snapshot recency. Without a base (first sync
-  // after an upgrade) the old last-write-wins applies. The old code compared a
+  // only remote changed -> remote, only local -> local. When both changed, a
+  // list is merged by entry; anything else falls back to snapshot recency.
+  // Without a base (first sync after an upgrade) the old last-write-wins applies. The old code compared a
   // local snapshot built at merge time ("now") with the remote push time, so
   // local ALWAYS won and edits made on other devices were silently dropped.
   function mergeSnapshots(localSnap, remoteSnap, base) {
     var conflicts = [];
     var localData = (localSnap && localSnap.data) || {};
     var remoteData = (remoteSnap && remoteSnap.data) || {};
+    var entries = (base && base[ENTRIES]) || {};
     var remoteNewer = (remoteSnap.updatedAt || 0) >= (localSnap.updatedAt || 0);
     var mergedData = {};
 
@@ -389,7 +435,7 @@
     Object.keys(remoteData).forEach(function (k) { if (syncableKey(k)) keys[k] = true; });
 
     Object.keys(keys).forEach(function (k) {
-      var lv = localData[k], rv = syncableKey(k) ? remoteData[k] : undefined;
+      var lv = localData[k], rv = syncableKey(k) ? remoteData[k] : undefined, list;
       if (lv === undefined) { mergedData[k] = rv; return; }
       if (rv === undefined) { mergedData[k] = lv; return; }
       if (lv === rv) { mergedData[k] = lv; return; }
@@ -406,6 +452,8 @@
       } else if (base && base[k] !== undefined && contentHash(String(rv)) === base[k]) {
         mergedData[k] = lv; // edited here only
         conflicts.push({ key: k, resolution: 'local' });
+      } else if ((list = mergeList(k, lv, rv, entries[k], remoteNewer, conflicts)) !== null) {
+        mergedData[k] = list;
       } else {
         // true conflict (or no base yet): last-write-wins by blob timestamp
         mergedData[k] = remoteNewer ? rv : lv;
@@ -444,9 +492,9 @@
   // and this device went on working meanwhile (`cur`): a key not touched here
   // takes the synced value, a key only touched here keeps its own, and changes
   // on both sides are merged like in mergeSnapshots (bookings united with the
-  // change log; other keys keep the value just entered here).
+  // change log, lists by entry; other keys keep the value just entered here).
   function rebase(cur, from, target) {
-    var out = {}, conflicts = [];
+    var out = {}, conflicts = [], entries, list;
     Object.keys(target).forEach(function (k) {
       if (!syncableKey(k)) return;
       var c = cur[k], f = from[k], t = target[k];
@@ -455,7 +503,12 @@
       else if (c === undefined) out[k] = t;
       else if (k === TX_META_KEY) out[k] = JSON.stringify(mergeTxMeta(c, t));
       else if (k === 'transactions') out[k] = unionTransactions(c, t, cur[TX_META_KEY], target[TX_META_KEY]).str;
-      else { out[k] = c; conflicts.push({ key: k, resolution: 'local', conflict: true }); }
+      else {
+        entries = entries || entryHashes(from);
+        list = mergeList(k, c, t, entries[k], false, conflicts);
+        out[k] = list === null ? c : list;
+        if (list === null) conflicts.push({ key: k, resolution: 'local', conflict: true });
+      }
     });
     return { data: out, conflicts: conflicts };
   }
@@ -465,8 +518,8 @@
   }
 
   // ---- what a conflict cost --------------------------------------------------
-  // A key changed on both devices keeps one side; the other side's change is
-  // gone. Named here are the keys a user fills in. Caches, daily snapshots and
+  // A key - of a list: an entry - changed on both devices keeps one side; the
+  // other side's change is gone. Named here are the keys a user fills in. Caches, daily snapshots and
   // balances that refresh by themselves are left out.
   function conflictName(key) {
     switch (key) {
@@ -500,7 +553,11 @@
     var lost = lostChanges(conflicts);
     function names(side) {
       var out = [];
-      lost.forEach(function (c) { var n = conflictName(c.key); if (c.resolution === side && out.indexOf(n) < 0) out.push(n); });
+      lost.forEach(function (c) {
+        var n = conflictName(c.key), e = c.entries || [];
+        if (e.length) n += ' (' + e.slice(0, 3).join(', ') + (e.length > 3 ? ' +' + (e.length - 3) : '') + ')';
+        if (c.resolution === side && out.indexOf(n) < 0) out.push(n);
+      });
       return out.join(', ');
     }
     var local = names('local'), remote = names('remote');
