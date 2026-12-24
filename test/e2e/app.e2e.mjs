@@ -2206,6 +2206,43 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // The auto-lock counts the hours the computer slept. The clock is moved on by
+  // 8 hours while the page's timers know nothing about it.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    await createVault(page, base);
+    await page.evaluate(() => {
+      localStorage.setItem('maermin_onboarded', '1');
+      localStorage.setItem('maermin_schema_version', String(window.MaerminMigrations.LATEST));
+    });
+    await page.waitForTimeout(1500);
+    const relocked = () => page.locator('input[type=password]').first().waitFor({ timeout: 9000 }).then(() => true, () => false);
+    let short = null, still = null, back = null, kept = '', err = '';
+    try {
+      await unlock(page, base);
+      await page.evaluate(() => { const now = Date.now; window.__slept = 5 * 60000; Date.now = () => now() + window.__slept; });
+      await page.waitForTimeout(6000);
+      short = await page.evaluate(() => window.MaerminAuth.isUnlocked());
+      await page.evaluate(() => { localStorage.setItem('maermin_goals', JSON.stringify([{ id: 'g-sleep', name: 'Before sleep' }])); window.__slept += 8 * 3600000; });
+      still = await relocked();
+      await page.waitForTimeout(1500); // the reload after the final save
+      await unlock(page, base);
+      kept = await page.evaluate(() => localStorage.getItem('maermin_goals') || '');
+      await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 8 * 3600000; document.dispatchEvent(new Event('visibilitychange')); });
+      back = await page.evaluate(() => window.MaerminAuth.isUnlocked()).then((open) => !open, () => true); // a reload is under way: locked
+      back = back && await relocked();
+    } catch (e) { err = e.message.split('\n')[0]; }
+    ok('auto-lock: five minutes of sleep do not lock', short === true, err || String(short));
+    ok('auto-lock: after 8 hours of sleep the page locks by itself', still === true, err || String(still));
+    ok('auto-lock: what was entered just before is still there', /Before sleep/.test(kept), err || kept);
+    ok('auto-lock: coming back to the tab after 8 hours locks at once', back === true, err || String(back));
+    ok('no page errors in the auto-lock session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // U-03, U-04, U-06: a new vault finds the PDF import and the encrypted
   // backup, and "Next up" does not open with central-bank dates
   {
