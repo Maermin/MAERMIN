@@ -1934,7 +1934,8 @@ function InvestmentTracker() {
     // Keys written from a source in THIS run. Everything else in newPrices is
     // an older quote; only these count as "updated" and get a fresh stamp.
     const freshKeys = new Set();
-    const putFresh = (key, price) => { newPrices[key] = price; freshKeys.add(key); };
+    const takeFresh = (found) => Object.keys(found).forEach((key) => { newPrices[key] = found[key]; freshKeys.add(key); });
+    const PS = window.MaerminPriceSources; // asks the sources; state, storage and notices stay here
     // ISO-8601 so every consumer (TWR, cash-flow chart, Vorabpauschale prefill,
     // savings-plan pricing) can date the point; the old en-US display string
     // had no year and parsed as 2001. Formatting happens at display time.
@@ -1947,23 +1948,17 @@ function InvestmentTracker() {
       let usdToEur = exchangeRate; // the last known rate, or null
       let fxFetched = false; // only a fetched rate is recorded as today's rate (audit 2026-10-24 BUG-6)
       try {
-        // Use the open endpoint which is in the CSP
-        // A request that never answers must not keep the refresh (and every
-        // later one) waiting (audit 2026-10-24 BUG-8).
-        const fxRes = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(8000) });
-        if (fxRes.ok) {
-          const fxData = await fxRes.json();
-          if (fxData.result === 'success' && fxData.rates && fxData.rates.EUR) {
-            usdToEur = fxData.rates.EUR;
-            fxFetched = true;
-            fxLiveFetched.current = true;
-            setExchangeRate(usdToEur);
-            setStoredFx(null);
-            // Keep the full USD-based table so GBp/CHF/JPY… quotes convert correctly.
-            if (window.MaerminFxHistory && window.MaerminFxHistory.setUsdRates) window.MaerminFxHistory.setUsdRates(fxData.rates);
-            if (window.MaerminDataQuality) window.MaerminDataQuality.recordFetch(['__fx__'], 'open.er-api.com');
-            dbg('[PRICES] Exchange rate: 1 USD =', usdToEur.toFixed(4), 'EUR');
-          }
+        const fx = await PS.usdRates({ fetch: window.fetch.bind(window) });
+        if (fx) {
+          usdToEur = fx.EUR;
+          fxFetched = true;
+          fxLiveFetched.current = true;
+          setExchangeRate(usdToEur);
+          setStoredFx(null);
+          // Keep the full USD-based table so GBp/CHF/JPY… quotes convert correctly.
+          if (window.MaerminFxHistory && window.MaerminFxHistory.setUsdRates) window.MaerminFxHistory.setUsdRates(fx.rates);
+          if (window.MaerminDataQuality) window.MaerminDataQuality.recordFetch(['__fx__'], 'open.er-api.com');
+          dbg('[PRICES] Exchange rate: 1 USD =', usdToEur.toFixed(4), 'EUR');
         }
       } catch (e) {
         console.error('[PRICES] Exchange rate fetch error:', e);
@@ -2013,194 +2008,32 @@ function InvestmentTracker() {
         }
       } catch (e) { /* historical FX is best-effort — resolver falls back to live rate */ }
 
-      // Fetch crypto prices from CoinGecko (free, no API key needed)
+      const CH = window.MaerminCloseHistory || {};
+      const ask = { fetch: window.fetch.bind(window), workerBase: marketWorker, quoteEUR, noListing: CH.noListing, log: dbg };
       if (pricePortfolio.crypto && pricePortfolio.crypto.length > 0) {
-        // Prices are fetched per CoinGecko id; a stored ticker ("BTC" from the
-        // exchange sync or an import) is mapped to its id ("bitcoin") and the
-        // price is stored under the id AND the stored symbol.
-        const toId = window.MaerminTickers?.coinGeckoId || (s => String(s || '').toLowerCase());
-        const symsById = {};
-        pricePortfolio.crypto.forEach(c => {
-          const sym = (c.symbol || c.name || '').trim();
-          const id = toId(sym);
-          if (!id) return;
-          (symsById[id] = symsById[id] || []).push(sym);
-        });
-        const ids = Object.keys(symsById).join(',');
-        const pricedIds = {};
-        let cgBusy = false;
-        if (ids) {
-          try {
-            // CoinGecko through the Worker (?action=cg: cached, refusals answered
-            // with the last good copy), via the shared queue at high priority so
-            // charts and history wait behind the prices.
-            const data = await window.MaerminCoinGecko.get('simple/price', { ids, vs_currencies: 'eur,usd', include_24hr_change: 'true' }, { priority: 'high', timeoutMs: 20000 });
-            if (data && typeof data === 'object') {
-              Object.keys(data).forEach(id => {
-                // Store EUR price (or convert from USD if EUR not available)
-                const eurPrice = data[id].eur || (data[id].usd * usdToEur);
-                if (!(eurPrice > 0)) return;
-                putFresh(id, eurPrice);
-                putFresh(id.toLowerCase(), eurPrice);
-                (symsById[id] || []).forEach(sym => { putFresh(sym, eurPrice); putFresh(sym.toLowerCase(), eurPrice); });
-                pricedIds[id] = true;
-              });
-              dbg('[PRICES] Crypto prices fetched:', Object.keys(data).length);
-            }
-          } catch (e) {
-            if (!(e && e.noWorker)) console.error('[PRICES] CoinGecko error:', e);
-            if (e && e.rateLimited) cgBusy = true;
-            if (e && e.noWorker && !window.__maerminCgHintShown && (window.__maerminCgHintShown = true)) addToast(__('cgNeedsWorker', 'Crypto prices come through your Worker - add its URL in API Settings'), 'warning', 8000);
-          }
-          // Coins CoinGecko did not price this run (rate limit, unknown id): the
-          // Yahoo USD pair through the Worker, the source the daily crypto
-          // history already uses (AUDIT BUG-035).
-          const cgBase = (marketWorker || '').trim().replace(/\/$/, '');
-          const pairOf = window.MaerminTickers && window.MaerminTickers.yahooCryptoSymbol;
-          const unpriced = Object.keys(symsById).filter(id => !pricedIds[id]);
-          const cryptoNL = window.MaerminCloseHistory && window.MaerminCloseHistory.noListing;
-          if (cgBase.length > 5 && pairOf && unpriced.length) {
-            await Promise.all(unpriced.map(async (id) => {
-              const pair = pairOf((symsById[id] || [])[0] || id);
-              if (!pair || (cryptoNL && cryptoNL.has(pair))) return;
-              try {
-                const r = await fetch(`${cgBase}?action=yf&symbol=${encodeURIComponent(pair)}&interval=1d&range=5d`, { signal: AbortSignal.timeout(8000) });
-                if (r.status === 404 && cryptoNL) cryptoNL.mark(pair);
-                if (!r.ok) return;
-                const j = await r.json();
-                const last = j.prices && j.prices[j.prices.length - 1];
-                const eurPrice = last && last.price > 0 ? quoteEUR(last.price, j.currency || 'USD') : null;
-                if (!(eurPrice > 0)) return;
-                putFresh(id, eurPrice); putFresh(id.toLowerCase(), eurPrice);
-                (symsById[id] || []).forEach(sym => { putFresh(sym, eurPrice); putFresh(sym.toLowerCase(), eurPrice); });
-                pricedIds[id] = true;
-              } catch (e) { /* stays unpriced, reported below */ }
-            }));
-          }
-          if (cgBusy && Object.keys(symsById).some(id => !pricedIds[id])) {
-            sideNote('cg-rate', __('cgRateLimited', 'CoinGecko is busy (rate limit) - crypto keeps its last prices, refresh again in a minute'), 'warning', 8000);
-          }
-        }
+        const T = window.MaerminTickers || {};
+        const got = await PS.crypto(pricePortfolio.crypto, { ...ask, usdToEur,
+          coinGecko: (path, params, o) => window.MaerminCoinGecko.get(path, params, o),
+          toId: T.coinGeckoId || (s => String(s || '').toLowerCase()), pairOf: T.yahooCryptoSymbol });
+        takeFresh(got.prices);
+        if (got.noWorker && !window.__maerminCgHintShown && (window.__maerminCgHintShown = true)) addToast(__('cgNeedsWorker', 'Crypto prices come through your Worker - add its URL in API Settings'), 'warning', 8000);
+        if (got.busy) sideNote('cg-rate', __('cgRateLimited', 'CoinGecko is busy (rate limit) - crypto keeps its last prices, refresh again in a minute'), 'warning', 8000);
       }
-      
-      // ── Stock Prices: Yahoo Finance via the Worker ──────────────────────
-      // v11: no more 10-symbol cap (portfolios above 10 stocks silently lost
-      // their prices). The Worker (Yahoo) phase runs CONCURRENTLY in small
-      // chunks for ALL stocks, and resolved exchange suffixes are cached in
-      // localStorage so we never brute-force ".DE/.L/.PA…" for the same symbol
-      // twice. A "stock" whose symbol cannot be a ticker (a CS2 skin filed as
-      // a stock) is not sent at all: it cost 7 requests per refresh (bare + 6
-      // suffixes), every one a 404, and the flood hit the Worker's rate limit.
-      const isTicker = window.MaerminTickers?.isMarketSymbol || (() => true);
+
       if (pricePortfolio.stocks && pricePortfolio.stocks.length > 0) {
-        const workerBase = (marketWorker || '').trim().replace(/\/$/, '');
-        const hasWorker  = workerBase.length > 5;
-        // Known legacy symbols without an exchange suffix.
-        // (shared with the daily close history, so quote and history read the same listing)
-        const LEGACY_MAP = (window.MaerminCloseHistory || {}).YF_LEGACY || {};
-        // Persistent cache of resolved YF symbols (bare → exchange-suffixed).
-        let suffixCache = {};
-        try { suffixCache = JSON.parse(localStorage.getItem('maermin_symbol_suffix') || '{}') || {}; } catch (e) {}
-        let suffixDirty = false;
-
-        const noListing = window.MaerminCloseHistory && window.MaerminCloseHistory.noListing;
-        let lastYfStatus = 0;
-        const fetchYfPrice = async (yfSym, ms) => {
-          lastYfStatus = 0;
-          try {
-            const res = await fetch(`${workerBase}?action=yf&symbol=${encodeURIComponent(yfSym)}&interval=1d&range=5d`, { signal: AbortSignal.timeout(ms) });
-            lastYfStatus = res.status;
-            if (!res.ok) return null;
-            const data = await res.json();
-            const last = data.prices?.[data.prices.length - 1];
-            if (last?.price > 0) return quoteEUR(last.price, data.currency);
-          } catch (e) { /* caller decides */ }
-          return null;
-        };
-
-        // Resolve one stock via the Worker. Returns { sym, symL, priceEUR }.
-        const resolveStockYF = async (stock) => {
-          const sym  = (stock.symbol || stock.name || '').toUpperCase();
-          const symL = sym.toLowerCase();
-          if (!hasWorker || !isTicker(sym) || (noListing && noListing.has(sym))) return { sym, symL, priceEUR: null };
-          const cached = !sym.includes('.') && (suffixCache[sym] || LEGACY_MAP[sym]);
-          const primary = sym.includes('.') ? sym : (cached || sym);
-          let priceEUR = null;
-          try {
-            priceEUR = await fetchYfPrice(primary, 8000);
-            let all404 = !priceEUR && lastYfStatus === 404;
-            if (priceEUR) dbg('[PRICES] Stock (YF):', primary, '→', priceEUR.toFixed(2), 'EUR');
-            // Only brute-force suffixes when nothing is known AND the bare symbol failed.
-            if (!priceEUR && !sym.includes('.') && !cached) {
-              for (const suffix of ['.DE','.L','.PA','.AS','.ST','.CO']) {
-                const p = await fetchYfPrice(sym + suffix, 6000);
-                if (p) {
-                  priceEUR = p; suffixCache[sym] = sym + suffix; suffixDirty = true;
-                  dbg('[PRICES] Stock (YF auto-suffix):', sym, '→', sym + suffix, '→', p.toFixed(2), 'EUR');
-                  break;
-                }
-                if (lastYfStatus !== 404) all404 = false;
-              }
-            }
-            if (!priceEUR && all404 && noListing) noListing.mark(sym);
-          } catch (e) {
-            console.warn('[PRICES] YF stock failed for', sym, '—', e.message);
-          }
-          return { sym, symL, priceEUR };
-        };
-
-        // Worker/Yahoo, concurrent in chunks for ALL stocks.
-        const CHUNK = 6;
-        for (let i = 0; i < pricePortfolio.stocks.length; i += CHUNK) {
-          const settled = await Promise.all(pricePortfolio.stocks.slice(i, i + CHUNK).map(resolveStockYF));
-          settled.forEach(r => {
-            if (r.priceEUR && r.priceEUR > 0) { putFresh(r.symL, r.priceEUR); putFresh(r.sym, r.priceEUR); }
-          });
-        }
-        if (suffixDirty) { try { localStorage.setItem('maermin_symbol_suffix', JSON.stringify(suffixCache)); } catch (e) {} }
-        const notTickers = pricePortfolio.stocks.map(s => s.symbol || s.name || '').filter(s => s && !isTicker(s));
-        if (notTickers.length) console.warn('[PRICES] Not priced as stocks (not a ticker - CS2 skin filed as a stock?):', notTickers.join(', '));
+        // Resolved Yahoo symbols (bare → with exchange suffix), kept across sessions.
+        let suffixes = {};
+        try { suffixes = JSON.parse(localStorage.getItem('maermin_symbol_suffix') || '{}') || {}; } catch (e) {}
+        const got = await PS.stocks(pricePortfolio.stocks, { ...ask, suffixes, legacy: CH.YF_LEGACY,
+          isTicker: window.MaerminTickers?.isMarketSymbol || (() => true) });
+        takeFresh(got.prices);
+        if (got.suffixes) { try { localStorage.setItem('maermin_symbol_suffix', JSON.stringify(got.suffixes)); } catch (e) {} }
+        if (got.notTickers.length) console.warn('[PRICES] Not priced as stocks (not a ticker - CS2 skin filed as a stock?):', got.notTickers.join(', '));
       }
 
-      // ── Commodity Prices: Yahoo Finance futures via the Worker ─────────────
       if (pricePortfolio.commodities && pricePortfolio.commodities.length > 0) {
-        const workerBase = (marketWorker || '').trim().replace(/\/$/, '');
-        const hasWorker  = workerBase.length > 5;
-
-        // Yahoo Finance Futures symbols for commodities
-        const YF_COMMODITY = (window.MaerminCloseHistory || {}).YF_COMMODITY || {};
-
-        for (const pos of pricePortfolio.commodities.slice(0, 8)) {
-          const sym  = (pos.symbol || pos.name || '').toUpperCase().trim();
-          const symL = sym.toLowerCase();
-          let   priceEUR = null;
-
-          // ── Primary: Yahoo Finance Futures via Worker ──────────────────
-          if (hasWorker) {
-            const yfSym = YF_COMMODITY[sym] || sym;
-            try {
-              const url  = `${workerBase}?action=yf&symbol=${encodeURIComponent(yfSym)}&interval=1d&range=5d`;
-              const res  = await fetch(url, { signal: AbortSignal.timeout(8000) });
-              if (res.ok) {
-                const data = await res.json();
-                const last = data.prices?.[data.prices.length - 1];
-                if (last?.price > 0) {
-                  priceEUR = quoteEUR(last.price, data.currency);
-                  if (priceEUR) dbg('[PRICES] Commodity (YF):', sym, '→', yfSym, '→', priceEUR.toFixed(2), 'EUR');
-                }
-              }
-            } catch(e) {
-              console.warn('[PRICES] YF commodity failed for', sym, '—', e.message);
-            }
-          }
-
-          if (priceEUR && priceEUR > 0) {
-            putFresh(sym, priceEUR);
-            putFresh(symL, priceEUR);
-          }
-        }
+        takeFresh((await PS.commodities(pricePortfolio.commodities, { ...ask, symbols: CH.YF_COMMODITY })).prices);
       }
-
 
       // CS2 skins: ONE request for every item - CSGO Trader's daily Steam
       // Market price file through the Worker (MaerminSkinPrices). Prices are
@@ -2213,56 +2046,21 @@ function InvestmentTracker() {
           notify('cs2-worker', __('cs2NeedWorker', 'CS2: add your Worker URL in API Settings'), 'warning');
         } else if (SKP) {
           const index = await SKP.load(workerUrl);
-          const names = pricePortfolio.skins.map(s => (s.symbol || s.name || '').trim()).filter(Boolean);
           if (!index) {
             sideNote('cs2-list', __('cs2ListFailed', 'CS2: the skin price list could not be loaded - skins keep their last prices'), 'warning');
           } else {
-            let matched = 0;
-            names.forEach(skinName => {
-              const priceUSD = SKP.priceFor(index, skinName);
-              if (!(priceUSD > 0)) { console.warn('[PRICES] CS2: not in the price list:', skinName); return; }
-              // Skins are delivered in USD → convert to the canonical EUR at full
-              // precision (display rounds later). All downstream calcs read this map.
-              const priceEUR = quoteEUR(priceUSD, 'USD');
-              if (!(priceEUR > 0)) return; // no rate: keep the last price
-              putFresh(skinName.toLowerCase(), priceEUR);
-              putFresh(skinName, priceEUR);
-              matched++;
-            });
-            dbg('[PRICES] CS2 matched:', matched, '/', names.length);
-            if (matched < names.length) sideNote('cs2-partial:' + (names.length - matched), __('cs2PartialMatch', 'CS2: {found}/{total} prices found — check the skin names match the Steam Market name exactly', { found: matched, total: names.length }), 'info');
+            const got = PS.skins(pricePortfolio.skins, { priceOf: (name) => SKP.priceFor(index, name), quoteEUR });
+            takeFresh(got.prices);
+            dbg('[PRICES] CS2 matched:', got.matched, '/', got.total);
+            if (got.matched < got.total) sideNote('cs2-partial:' + (got.total - got.matched), __('cs2PartialMatch', 'CS2: {found}/{total} prices found — check the skin names match the Steam Market name exactly', { found: got.matched, total: got.total }), 'info');
           }
         }
       }
       
-      // ── Resilience: carry forward last-known prices ────────────────────────
-      // When a source has no price this round (the skin price list could not be
-      // loaded, CoinGecko refused), dropping to "no price" would silently
-      // collapse the portfolio value. Instead reuse the last-known price from the
-      // current map and let the data-quality layer badge it "stale · <age>". We
-      // deliberately do NOT re-stamp these as live below, so their per-symbol
-      // freshness timestamp stays old and the badge stays honest.
-      const carriedKeys = new Set();
-      const lastKnownSkin = window.MaerminMarket.lastKnownPrices(priceHistory);
-      // Crypto too: when CoinGecko refuses (rate limit), coins keep their
-      // last-known price (badged stale) instead of dropping to "no price".
-      const carryList = [].concat(pricePortfolio.skins || [], pricePortfolio.crypto || []);
-      if (carryList.length) {
-        carryList.forEach((s) => {
-          const orig = (s.symbol || s.name || '').trim();
-          if (!orig) return;
-          const keyL = orig.toLowerCase();
-          const have = (newPrices[orig] > 0) || (newPrices[keyL] > 0);
-          if (have) return;
-          const prev = (fetchedPrices[orig] > 0) ? fetchedPrices[orig] : (fetchedPrices[keyL] > 0 ? fetchedPrices[keyL] : (lastKnownSkin[orig] > 0 ? lastKnownSkin[orig] : (lastKnownSkin[keyL] > 0 ? lastKnownSkin[keyL] : null)));
-          if (prev != null && prev > 0) {
-            newPrices[orig] = prev;
-            newPrices[keyL] = prev;
-            carriedKeys.add(orig); carriedKeys.add(keyL);
-            dbg('[PRICES] carried last-known price for', orig, '→', prev.toFixed(2), 'EUR (stale)');
-          }
-        });
-      }
+      // Skins and coins no source answered keep their last known price; they are
+      // not in freshKeys, so the data-quality layer badges them "stale · <age>".
+      const lastKnown = window.MaerminMarket.lastKnownPrices(priceHistory);
+      Object.assign(newPrices, PS.carryForward([].concat(pricePortfolio.skins || [], pricePortfolio.crypto || []), newPrices, [fetchedPrices, lastKnown]).prices);
 
       // Merge onto the current prices: newPrices copied them before the network
       // wait, so a quote the symbol loader added meanwhile would be lost by a
