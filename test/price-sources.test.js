@@ -122,6 +122,10 @@ const S = (...syms) => syms.map((symbol) => ({ symbol }));
   ok('a commodity is asked as its future and converted to EUR', near(r.prices.GOLD, 1600) && near(r.prices.gold, 1600), r.prices);
   ok('one that does not answer gives no price and stops nothing', !('SILVER' in r.prices));
 
+  const metals = Array.from({ length: 11 }, (_, i) => 'M' + i);
+  r = await PS.commodities(S(...metals), { fetch: net(Object.fromEntries(metals.map((m) => [m, { price: 5, currency: 'EUR' }]))).fetch, workerBase: W, quoteEUR });
+  ok('every commodity is priced, not only the first eight', metals.every((m) => r.prices[m] === 5), Object.keys(r.prices).length / 2);
+
   // ---- skins
   const usd = { 'AK-47 | Redline': 10 };
   r = await quiet(() => PS.skins(S('AK-47 | Redline', 'Nope'), { priceOf: (x) => usd[x] || 0, quoteEUR }));

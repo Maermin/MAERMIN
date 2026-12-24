@@ -19,8 +19,7 @@
 
   var FX_URL = 'https://open.er-api.com/v6/latest/USD';
   var SUFFIXES = ['.DE', '.L', '.PA', '.AS', '.ST', '.CO'];
-  var CHUNK = 6;           // stocks asked at the same time
-  var MAX_COMMODITIES = 8;
+  var CHUNK = 6;           // symbols asked at the same time
 
   function base(url) {
     var b = String(url || '').trim().replace(/\/$/, '');
@@ -28,6 +27,10 @@
   }
   function nameOf(pos) { return String((pos && (pos.symbol || pos.name)) || ''); }
   function nop() {}
+
+  async function inChunks(list, fn) {
+    for (var i = 0; i < list.length; i += CHUNK) await Promise.all(list.slice(i, i + CHUNK).map(fn));
+  }
 
   // USD table of the day: { EUR, rates } or null. `rates` is units per 1 USD.
   async function usdRates(o) {
@@ -136,25 +139,25 @@
         log('[PRICES] Stock (YF):', sym, '→', eur.toFixed(2), 'EUR');
       } else if (all404 && o.noListing) o.noListing.mark(sym);
     }
-    for (var i = 0; i < list.length; i += CHUNK) await Promise.all(list.slice(i, i + CHUNK).map(resolve));
+    await inChunks(list, resolve);
     return {
       prices: prices, suffixes: found ? known : null,
       notTickers: list.map(nameOf).filter(function (s) { return s && !o.isTicker(s); })
     };
   }
 
-  // Commodities: Yahoo futures. o: { fetch, workerBase, quoteEUR, symbols, log }
+  // Commodities, all of them: Yahoo futures. o: { fetch, workerBase, quoteEUR, symbols, log }
   async function commodities(positions, o) {
-    var log = o.log || nop, prices = {}, list = (positions || []).slice(0, MAX_COMMODITIES);
-    for (var i = 0; base(o.workerBase) && i < list.length; i++) {
-      var sym = nameOf(list[i]).toUpperCase().trim();
+    var log = o.log || nop, prices = {};
+    if (base(o.workerBase)) await inChunks(positions || [], async function (pos) {
+      var sym = nameOf(pos).toUpperCase().trim();
       try {
         var eur = (await yahooLast((o.symbols || {})[sym] || sym, 8000, o)).eur;
-        if (!(eur > 0)) continue;
+        if (!(eur > 0)) return;
         prices[sym] = eur; prices[sym.toLowerCase()] = eur;
         log('[PRICES] Commodity (YF):', sym, '→', eur.toFixed(2), 'EUR');
       } catch (e) { console.warn('[PRICES] YF commodity failed for', sym, '—', e.message); }
-    }
+    });
     return { prices: prices };
   }
 
