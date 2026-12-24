@@ -26,7 +26,7 @@ function __(k, f, v) { return window.MaerminI18n.t(k, f, v); }
       setResearchSymbol, openCharts, posTab, setPosTab, privacyMode, lastVisitDay, sinceVisitClosed, setSinceVisitClosed, whatsNew, setWhatsNew, t,
       currentTheme, formatPrice, getCurrencySymbol, allPortfoliosStats, moneyInEUR, pushCtx, fetchPrices, enterDemo, openOnboarding,
       createRecoveryKit, dismissRecoveryNudge, downloadVaultBackup, openTransactionModal, renderMisfiledSkins, renderCryptoPairs,
-      renderDividendDuplicates
+      renderDividendDuplicates, renderDividendUnits
     } = ctx;
     // Compute per-portfolio stats for single-portfolio mode
     const selectedPortfolio  = portfolios.find(p => p.id === overviewMode) || portfolios[0];
@@ -591,6 +591,7 @@ function __(k, f, v) { return window.MaerminI18n.t(k, f, v); }
       !demoMode && renderMisfiledSkins(),
       !demoMode && renderCryptoPairs(),
       !demoMode && renderDividendDuplicates(),
+      !demoMode && renderDividendUnits(),
 
       // Audit 2026-10-24 feature 7: what's new after an update.
       whatsNew && window.MaerminWhatsNew && React.createElement(window.MaerminWhatsNew.Card, {
