@@ -159,6 +159,11 @@ const path = require('path');
   ok('breakdown: a keeps a 1000 share loss, b none', bd.length === 2 && approx(bd.find(x => x.portfolioId === 'a').carryOut.shares, 1000) && bd.find(x => x.portfolioId === 'b').carryOut.shares === 0, bd);
   ok('breakdown of a single portfolio is empty', LC.breakdown(txs, opts(2025), REPORT.build).length === 0);
 
+  console.log('ruling on share losses (2 BvL 3/21):');
+  ok('shown with share losses carried in or out', LC.ruling(2026, { shares: 10 }, {}) === 'applies' && LC.ruling(2026, null, { shares: 10 }) === 'applies');
+  ok('not shown without share losses, whatever the other pots hold', LC.ruling(2026, { other: 5, private: 5 }, { other: 5 }) === null && LC.ruling(2026, null, null) === null);
+  ok('the old limit applies through 2027 and no longer from 2028', LC.ruling(2027, { shares: 1 }, null) === 'applies' && LC.ruling(2028, { shares: 1 }, null) === 'ended');
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);
 })();

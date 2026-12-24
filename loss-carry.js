@@ -18,6 +18,12 @@
 // each one on its own would carry - roughly what each bank's loss pot holds.
 // Anlage KAP stays per year: the tax office applies the carry-forward itself.
 //
+// The ruling on share losses (BVerfG, 17 November 2026, 2 BvL 3/21): the limit
+// to share gains is unconstitutional but keeps applying until a new law, at the
+// longest to income received by 31 December 2027 (margin no. 111, 115). The
+// computation therefore stays as it is; the panel says so to whoever has share
+// losses. A new law, or 2028, needs a change here AND in the computation.
+//
 // Storage key 'maermin_loss_carry' (sensitive: encrypted, synced, in the
 // backup): { version: 1, opening: { 'YYYY': { shares, other, private } } }
 // - the losses brought INTO that year, added to what the app computes.
@@ -126,6 +132,14 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     });
   }
 
+  // What the ruling means for a tax year with unused share losses:
+  // 'applies' (the old limit still counts) | 'ended' (income from 2028) | null.
+  var RULING = { lastYear: 2027, checked: '2026-12-24', url: 'https://www.bundesverfassungsgericht.de/SharedDocs/Entscheidungen/DE/2026/11/ls20261117_2bvl000321.html' };
+  function ruling(year, carryIn, carryOut) {
+    if (!(pots(carryIn).shares > 0 || pots(carryOut).shares > 0)) return null;
+    return year > RULING.lastYear ? 'ended' : 'applies';
+  }
+
   function potLabel(k) {
     return k === 'shares' ? __('lcPotShares', 'Shares')
       : k === 'other' ? __('lcPotOther', 'Other capital income')
@@ -164,7 +178,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var cin = pots(g && g.carryIn), used = g ? { shares: (g.carryUsed || {}).shares || 0, other: (g.carryUsed || {}).other || 0, private: (g.crypto || {}).carryUsed || 0 } : zero();
     var cout = pots(g && g.carryOut);
     // R4.6: Card, the shared table look, small inputs and a quiet Button
-    var UIC = window.MaerminComponents;
+    var UIC = window.MaerminComponents, I = window.MaerminI18n;
+    var rule = ruling(year, cin, cout);
     var names = {};
     (props.portfolios || []).forEach(function (p) { names[String(p.id)] = p.name; });
     var TABLE = ['ui-table', 'ui-table--dense'].join(' ');
@@ -193,6 +208,16 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
                 className: ['ui-input', 'ui-input--sm', 'ui-gt-num'].join(' ')
               })));
           })))),
+      rule ? e('div', { role: 'note', 'data-testid': 'lc-ruling', className: 'ui-callout' },
+        e('p', null, e('strong', null, __('lcRulingTitle', 'Ruling on share losses'))),
+        e('p', null,
+          __('lcRuling', 'On 17 November 2026 the Federal Constitutional Court held that limiting share losses to share gains is unconstitutional (2 BvL 3/21).'), ' ',
+          rule === 'applies'
+            ? __('lcRulingApplies', 'The limit still applies until there is a new law, at the longest to income received by 31 December 2027, so this calculation uses it. Without a new law, share losses still unused then can be offset against capital income received from 1 January 2028.')
+            : __('lcRulingEnded', 'The old limit no longer applies to income received from 1 January 2028, but this calculation still uses it. Check the current law.')),
+        cout.shares > 0 ? e('p', null, __('lcRulingYours', 'Your unused share losses at the end of {y}: {v}.', { y: year, v: money(cout.shares) })) : null,
+        e('p', { className: 'ui-muted' }, __('lcRulingAsOf', 'As of {d}.', { d: I.date(RULING.checked) }), ' ',
+          e('a', { href: RULING.url, target: '_blank', rel: 'noopener noreferrer', className: 'ui-link' }, __('lcRulingLink', 'Read the ruling (in German)')))) : null,
       e('p', { className: 'ui-note' },
         __('lcOpeningHint', 'From your assessment: the remaining loss carry-forward on your last Verlustfeststellungsbescheid, or a bank\'s Verlustbescheinigung, entered in the year it is brought into. It is added to what MAERMIN computes.')),
       e('p', { role: 'note', className: 'ui-note' },
@@ -215,7 +240,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     KEY: KEY, POTS: POTS,
     pots: pots, add: add, normalize: normalize, load: load, save: save,
     setOpening: setOpening, openingFor: openingFor, firstYear: firstYear,
-    chain: chain, breakdown: breakdown, potLabel: potLabel, Panel: Panel
+    chain: chain, breakdown: breakdown, potLabel: potLabel, ruling: ruling, Panel: Panel
   };
   if (typeof window !== 'undefined') window.MaerminLossCarry = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
