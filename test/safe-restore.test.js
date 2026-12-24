@@ -143,7 +143,8 @@ async function pair(init) {
     const a = await fresh({ transactions: [T(1)] }), b = await copy(await fresh({ transactions: [T(9)] }, PW2));
     a.delay = 20; a.set('transactions', [T(1), T(2)]); a.S.flush(); await wait(5);
     await a.S.importEncryptedBackup(b, PW2); a.set('transactions', [T(1), T(2), T(3)]); await wait(200);
-    ok('a save running at the same time does not mix in', ids(await reopen(a, PW2)) === '9' && ![...a.native.values()].some((v) => /S3/.test(v)));
+    // the vault meta is random base64, which can contain "S3" by chance
+    ok('a save running at the same time does not mix in', ids(await reopen(a, PW2)) === '9' && ![...a.native].some(([k, v]) => k !== 'maermin_vault_meta' && /S3/.test(v)));
   }
 
   console.log('old encrypted backup:');
@@ -181,7 +182,8 @@ async function pair(init) {
     a.Y.configure({ transport: { get: t.get, put: async (...x) => { await new Promise((r) => { release = r; }); return t.put(...x); } } });
     s.blob = await a.V.encryptJSON({ v: 1, updatedAt: Date.now(), device: 'B', data: { transactions: JSON.stringify([T(1), T(5)]) } }); s.rev++;
     commit(a, [T(1), T(2)]);
-    const p = a.Y.sync(); await wait(60);
+    const p = a.Y.sync();
+    for (let i = 0; i < 1000 && !release; i++) await wait(5); // until the upload has begun
     if (a.Y.pause) a.Y.pause();
     a.set('transactions', [T(77)]); release(); await fails(p); await wait(60);
     ok('a sync under way does not write into restored data', ids(a) === '77', ids(a));

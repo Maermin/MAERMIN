@@ -95,7 +95,8 @@ async function put(page, data) {
   await unlock(page);
 }
 const T = (id, x) => ({ id: String(id), type: 'buy', category: 'stocks', symbol: 'S' + id, quantity: 1, price: 10, fees: 0, currency: 'EUR', date: '2026-01-02', portfolioId: 'default', ...x });
-const rows = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('transactions') || '[]').map((t) => t.id + (t.quantity !== 1 ? '(q' + t.quantity + ')' : '')).join(','));
+// sorted: the order of the bookings in storage may differ between devices
+const rows = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('transactions') || '[]').map((t) => t.id + (t.quantity !== 1 ? '(q' + t.quantity + ')' : '')).sort().join(','));
 // A booking that goes through the app's own state, like one saved in the form.
 const book = (page, tx) => page.evaluate((tx) => window.MaerminTrash.restore(window.MaerminTrash.put('transaction', 'x', tx)), tx);
 const sync = (page) => page.evaluate(() => window.MaerminSync.sync());
