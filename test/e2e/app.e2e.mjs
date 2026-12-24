@@ -712,9 +712,10 @@ async function runBuild(browser, label, dir) {
     // and used against the AAPL share gain of 490, so nothing is carried on.
     {
       const lc = page.locator('[data-testid="loss-carry-panel"]');
-      let before = '', row = '', stored = null, err = '';
+      let before = '', row = '', stored = null, err = '', noRule = -1, rule = '', gone = -1;
       try {
         await lc.waitFor({ timeout: 5000 });
+        noRule = await lc.locator('[data-testid="lc-ruling"]').count();
         before = await lc.locator('[data-testid="lc-row-shares"]').innerText();
         await lc.locator('[data-testid="lc-open-other"]').fill('200');
         await lc.locator('[data-testid="lc-open-other"]').press('Enter');
@@ -723,8 +724,17 @@ async function runBuild(browser, label, dir) {
         stored = await page.evaluate(() => JSON.parse(localStorage.getItem('maermin_loss_carry') || 'null'));
         await lc.locator('[data-testid="lc-open-other"]').fill('');
         await lc.locator('[data-testid="lc-open-other"]').press('Enter');
+        // F-11: 1,000 of share losses against the gain of 490 leave 510 and the note on the ruling
+        await lc.locator('[data-testid="lc-open-shares"]').fill('1000');
+        await lc.locator('[data-testid="lc-open-shares"]').press('Enter');
+        await lc.locator('[data-testid="lc-ruling"]').waitFor({ timeout: 5000 });
+        rule = await lc.locator('[data-testid="lc-ruling"]').innerText();
+        await lc.locator('[data-testid="lc-open-shares"]').fill('');
+        await lc.locator('[data-testid="lc-open-shares"]').press('Enter');
         await page.waitForTimeout(300);
+        gone = await lc.locator('[data-testid="lc-ruling"]').count();
       } catch (e) { err = e.message.split('\n')[0]; }
+      ok('F-11: the note on the share-loss ruling shows with the unused loss, and only then', !err && noRule === 0 && gone === 0 && /2 BvL 3\/21/.test(rule) && /31 December 2027/.test(rule) && /510\.00/.test(rule), err || JSON.stringify({ noRule, gone, rule }));
       ok('P5-4.1: the loss carry-forward panel shows the pots with nothing carried', /Shares/.test(before) && !/[1-9]\d*\.\d\d/.test(before.replace(/0\.00/g, '')), err || before.replace(/\s+/g, ' '));
       ok('P5-4.1: an opening balance of 200 is brought forward, used in 2025 and not carried on', /200\.00[\s\S]*200\.00[\s\S]*0\.00/.test(row), err || row.replace(/\s+/g, ' '));
       ok('P5-4.1: the opening balance is stored per year and pot', !!stored && stored.opening && stored.opening['2025'] && stored.opening['2025'].other === 200, err || JSON.stringify(stored));
