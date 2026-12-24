@@ -387,7 +387,7 @@ async function runPushCron(env, now, deps) {
 }
 
 // cf-worker/worker.js
-var WORKER_VERSION = "2026.10.16";
+var WORKER_VERSION = "2026.10.17";
 var WORKER_ACTIONS = [
   "yf",
   "yfsearch",
@@ -589,10 +589,10 @@ async function handle(request, env, ctx) {
     if (body.op === "aggregate") {
       const agg = env.SYNC_DO ? await (await env.SYNC_DO.get(env.SYNC_DO.idFromName("share")).fetch("https://share.internal/share", { method: "POST", body: JSON.stringify({ op: "aggregate" }) })).json() : await env.SYNC.get("share:aggregate", { type: "json" }) || { count: 0, sums: {} };
       const avg = {};
-      if (agg.count > 0) {
-        for (const [cls, sum] of Object.entries(agg.sums)) avg[cls] = Math.round(sum / agg.count * 10) / 10;
+      if (agg.count >= SHARE_AVG_MIN) {
+        for (const [cls, sum] of Object.entries(agg.sums)) avg[cls] = Math.round(sum / agg.count);
       }
-      return res(JSON.stringify({ count: agg.count, avgAssetClasses: avg }), 200, request);
+      return res(JSON.stringify({ count: agg.count, min: SHARE_AVG_MIN, avgAssetClasses: avg }), 200, request);
     }
     return res(JSON.stringify({ error: "unknown share op" }), 400, request);
   }
@@ -1802,6 +1802,7 @@ function isRateLimited(request, bucket, max) {
   return arr.length > RATE_LIMIT.max;
 }
 var PUBLISH_LIMIT = { windowMs: 36e5, max: 10, maxClients: 5e3 };
+var SHARE_AVG_MIN = 10;
 var SHARE_DAILY_MAX_DEFAULT = 300;
 function shareClientKey(request) {
   const ip = String(request.headers.get("CF-Connecting-IP") || "anon");

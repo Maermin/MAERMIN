@@ -25,7 +25,7 @@ Configure it in the app under **API Settings → Cloudflare Worker**.
 ## Version
 
 ### `GET /?action=version`
-`200 { "version": "2026.10.16", "actions": ["yf", "yfsearch", …], "storage": true, "ohlcv": true }`. No upstream call and no rate limit.
+`200 { "version": "2026.10.17", "actions": ["yf", "yfsearch", …], "storage": true, "ohlcv": true }`. No upstream call and no rate limit.
 `storage` says whether sync and share links can work (a KV namespace or the Durable Object is bound); the
 app's connection test shows it. `ohlcv` (since 2026.10.15) says the `yf` route returns candles (open, high, low, volume);
 an older Worker leaves it out.
@@ -295,11 +295,14 @@ no account, no PII, 90-day TTL.
 
 // aggregate (anonymous benchmark)
 { "op": "aggregate" }
-// -> { "count": <n>, "avgAssetClasses": { "stocks": 55.3, ... } }
+// -> { "count": <n>, "min": 10, "avgAssetClasses": { "stocks": 55, ... } }   // {} below min
 ```
 
-The aggregate is a running count+sum of asset-class weights only - individual
-snapshots are never exposed through it.
+The aggregate is a running count+sum of asset-class weights only. The average is
+shown from 10 contributions on (`min`), in whole percents, because the average of
+one snapshot is that snapshot. A contribution is one client on one day, so ten of
+them can come from one person; on a Worker with one user the average is their own.
+Contributions stay in the average after a link has expired.
 
 **Labels.** Sector and region rows are names (letters, spaces, `& , . ' ( ) / -`, no digits); currency rows
 are ISO codes (`USD`). The rows of each list add up to at most 100 %.

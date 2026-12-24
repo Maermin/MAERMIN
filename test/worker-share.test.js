@@ -64,7 +64,16 @@ function doNamespace(W, env) {
   for (let i = 0; i < 5; i++) await publish(env, '192.0.2.1', skins);
   await publish(env, '192.0.2.2', mixed);
   let agg = await aggregate(env);
-  ok('a client\'s repeated publishes count once in the benchmark', agg.count === 2 && agg.avgAssetClasses.skins === 50 && agg.avgAssetClasses.stocks === 30);
+  ok('a client\'s repeated publishes count once in the benchmark', agg.count === 2);
+  ok('below 10 contributions there is no average, only the count', Object.keys(agg.avgAssetClasses).length === 0 && agg.min === 10 && !/skins|stocks/.test(JSON.stringify(agg)));
+  for (let i = 3; i <= 9; i++) await publish(env, '192.0.2.' + i, i % 2 ? skins : mixed);
+  ok('still none with 9', Object.keys((await aggregate(env)).avgAssetClasses).length === 0);
+  await publish(env, '192.0.2.100', mixed);
+  agg = await aggregate(env);
+  ok('from 10 on the average shows (5 × skins, 5 × mixed)', agg.count === 10 && agg.avgAssetClasses.skins === 50 && agg.avgAssetClasses.stocks === 30);
+  await publish(env, '192.0.2.101', { v: 1, assetClasses: { stocks: 33.3, commodities: 66.7 } });
+  agg = await aggregate(env);
+  ok('whole percents, so one more snapshot cannot be worked out exactly', Object.values(agg.avgAssetClasses).every(Number.isInteger) && agg.avgAssetClasses.commodities === 6);
   const shared = await publish(env, '192.0.2.1', skins);
   ok('... but its share link still works', shared.status === 200 && !!(await shared.json()).id);
 
@@ -77,11 +86,14 @@ function doNamespace(W, env) {
   for (let i = 0; i < 4; i++) await publish(env, '192.0.2.10', skins);
   await publish(env, '192.0.2.11', skins);
   agg = await aggregate(env);
-  ok('benchmark counted once per client per day, atomically', agg.count === 2 && agg.avgAssetClasses.skins === 50);
+  ok('benchmark counted once per client per day, atomically', agg.count === 2 && Object.keys(agg.avgAssetClasses).length === 0);
   // Concurrent publishes from different clients are all counted (no lost update).
   await Promise.all([20, 21, 22, 23].map((n) => publish(env, '192.0.2.' + n, mixed)));
   agg = await aggregate(env);
   ok('concurrent publishes are all counted', agg.count === 6);
+  await Promise.all([24, 25, 26, 27].map((n) => publish(env, '192.0.2.' + n, skins)));
+  agg = await aggregate(env);
+  ok('the average from 10 on is right here too (5 × skins, 5 × mixed)', agg.count === 10 && agg.avgAssetClasses.skins === 50 && agg.avgAssetClasses.stocks === 30);
   // The per-client hour limit holds across isolates (state in the Durable Object).
   W.resetShareLimits(); // a fresh isolate forgets its in-memory counters
   for (let i = 0; i < 11; i++) last = await publish(env, '192.0.2.30', mixed);

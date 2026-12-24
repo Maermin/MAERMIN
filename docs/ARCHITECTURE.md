@@ -343,7 +343,7 @@ percentages; `validateSnapshot` rebuilds against a hard allowlist before the wir
 Worker validates again server-side), and `test/share-snapshot.test.js` contains the
 leak proof that distinctive absolute inputs never appear in the serialised snapshot.
 The Worker `share` route stores snapshots under random ids with a 90-day TTL in the
-sync KV namespace and keeps a count+sum aggregate for the anonymous benchmark.
+sync KV namespace and keeps a count+sum aggregate for the anonymous benchmark (average shown from 10 contributions on).
 Old Workers degrade with the upgrade note.
 
 **Options tracking** (`options-engine.js` → `MaerminOptions`) extends the transaction
