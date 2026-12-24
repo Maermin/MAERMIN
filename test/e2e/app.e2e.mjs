@@ -3873,6 +3873,58 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // Dividends booked in pounds under the label pence: the Data check lists them,
+  // changes them only after a yes and can undo it.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    const r = {}; let err = '';
+    const rows = () => page.evaluate(() => JSON.parse(localStorage.getItem('transactions') || '[]').filter((x) => x.type === 'dividend').map((x) => [x.id, x.price, x.currency].join(' ')).join(', '));
+    const callout = page.locator('[data-testid="div-units"]');
+    const dialog = page.getByRole('dialog').filter({ hasText: 'Correct 2 dividends?' });
+    try {
+      await createVault(page, base);
+      await page.evaluate(() => {
+        localStorage.setItem('maermin_onboarded', '1');
+        localStorage.setItem('maermin_ui_mode', 'advanced');
+        const div = (id, date, price, currency) => ({ id, type: 'dividend', category: 'stocks', symbol: 'AZN.L', quantity: 100, price, fees: 0, currency, date, divDate: date, source: 'dividend-auto', auto: true, portfolioId: 'default', notes: 'Dividend (auto, estimated): 100 × ' + price + ' ' + currency });
+        localStorage.setItem('transactions', JSON.stringify([
+          { id: 'b1', type: 'buy', category: 'stocks', symbol: 'AZN.L', quantity: 100, price: 11000, currency: 'GBp', date: '2025-01-10', portfolioId: 'default' },
+          div('d1', '2026-03-24', 1.2, 'GBp'), div('d2', '2026-09-14', 1.2, 'GBp'), div('d3', '2025-09-14', 1.2, 'GBP')]));
+      });
+      await page.waitForTimeout(1500);
+      await unlock(page, base);
+      await openView(page, 'transactions');
+      await callout.waitFor({ timeout: 5000 });
+      r.text = await callout.innerText();
+      await callout.getByRole('button').click();
+      await dialog.waitFor({ timeout: 5000 });
+      r.dialog = await dialog.innerText();
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await page.waitForTimeout(800);
+      r.cancelled = await rows();
+      await callout.getByRole('button').click();
+      await dialog.getByRole('button', { name: 'Correct', exact: true }).click();
+      await callout.waitFor({ state: 'detached', timeout: 5000 });
+      await page.waitForTimeout(800);
+      r.fixed = await rows();
+      await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+      await callout.waitFor({ timeout: 5000 });
+      await page.waitForTimeout(800);
+      r.undone = await rows();
+    } catch (e) { err = e.message.split('\n')[0]; }
+    const why = err + ' ' + JSON.stringify(r), old = 'd1 1.2 GBp, d2 1.2 GBp, d3 1.2 GBP';
+    ok('DQ-DIV-UNIT: two dividends 100 times too low are reported', /DQ-DIV-UNIT/.test(r.text || '') && /2 dividends are booked 100 times too low/.test(r.text || ''), why);
+    ok('DQ-DIV-UNIT: the question shows the old and the new amount of each', ((r.dialog || '').match(/1\.20\s£ → 120\.00\s£/g) || []).length === 2, why);
+    ok('DQ-DIV-UNIT: Cancel changes nothing', r.cancelled === old, why);
+    ok('DQ-DIV-UNIT: a yes turns pence into pounds and leaves the correct row alone', r.fixed === 'd1 1.2 GBP, d2 1.2 GBP, d3 1.2 GBP', why);
+    ok('DQ-DIV-UNIT: Undo brings the old rows back', r.undone === old, why);
+    ok('no page errors in the dividend-unit session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // Feature (audit 2026-10-24 E1): one writing tab at a time. A second tab
   // of the same vault is covered by a notice and does not write; "Use here"
   // moves the app over: the first tab saves, locks and shows the notice.

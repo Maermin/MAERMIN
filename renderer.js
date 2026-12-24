@@ -3570,7 +3570,7 @@ function InvestmentTracker() {
     setShowApiSettings, recoveryBusy, recoveryNudgeDismissed, setFirstStepsRev, taxJurisdiction, setPositionDetail, positionDetail,
     setResearchSymbol, openCharts, posTab, setPosTab, privacyMode, lastVisitDay, sinceVisitClosed, setSinceVisitClosed, whatsNew, setWhatsNew, t,
     currentTheme, formatPrice, getCurrencySymbol, allPortfoliosStats, moneyInEUR, pushCtx, fetchPrices, enterDemo, openOnboarding, createRecoveryKit,
-    dismissRecoveryNudge, downloadVaultBackup, openTransactionModal, renderMisfiledSkins, renderCryptoPairs, renderDividendDuplicates
+    dismissRecoveryNudge, downloadVaultBackup, openTransactionModal, renderMisfiledSkins, renderCryptoPairs, renderDividendDuplicates, renderDividendUnits
   });
 
   // ========== ANALYTICS MENU ==========
@@ -3861,6 +3861,36 @@ function InvestmentTracker() {
       React.createElement(window.MaerminComponents.Button, { variant: 'primary', onClick: () => setTxSearch(found[0].symbol) }, __('dcShowTx', 'Show transactions')));
   };
 
+  // DQ-DIV-UNIT: pounds booked as pence by automatic dividend booking until
+  // 2026-12-23. The button lists every row with both amounts and asks first.
+  const renderDividendUnits = () => {
+    const DU = window.MaerminDividendUnit, I = window.MaerminI18n;
+    const found = DU ? DU.find(transactions, { exchangeRate, fxAt }) : [];
+    if (!found.length) return null;
+    const correct = () => window.MaerminUtils.confirmThen({
+      title: __('dqDivUnitTitle', 'Correct {n} {n:dividend|dividends}?', { n: found.length }),
+      message: __('dqDivUnitMsg', 'Only the unit changes. Quantity, date and all other transactions stay as they are. The tax reports of these years change too: check them if you have already used them.')
+        + '\n\n' + found.map(f => `${f.symbol} · ${I.date(f.date)}: ${I.money(f.was, f.currency)} → ${I.money(f.now, f.currency)}`).join('\n'),
+      confirmLabel: __('dqDivUnitBtn', 'Correct'),
+      cancelLabel: t.cancel || 'Cancel',
+      danger: false
+    }, () => {
+      const res = DU.fix(transactions, found);
+      setTransactions(prev => DU.fix(prev, found).transactions);
+      window.MaerminUI.add(__('dqDivUnitDone', '{n} {n:dividend|dividends} corrected', { n: res.changed }), 'success', 8000, { label: __('undo', 'Undo'), run: () => setTransactions(prev => DU.restore(prev, res.before)) });
+    });
+    return React.createElement('div', {
+      role: 'status', 'data-testid': 'div-units', 'data-dq-code': DU.CODE,
+      className: ['ui-callout', 'ui-callout--warn', 'ui-dq-fix'].join(' ')
+    },
+      React.createElement('div', { className: 'ui-dq-fix__text' },
+        React.createElement('code', null, DU.CODE),
+        React.createElement('strong', null, __('dqDivUnit', '{n} {n:dividend is|dividends are} booked 100 times too low', { n: found.length })),
+        React.createElement('span', { className: 'ui-dq-fix__hint' },
+          `${[...new Set(found.map(f => f.symbol))].slice(0, 3).join(', ')} - ${__('dqDivUnitHint', 'automatic booking used to read pounds as pence. This also affects the tax report.')}`)),
+      React.createElement(window.MaerminComponents.Button, { variant: 'primary', onClick: correct }, __('dqDivUnitReview', 'Review and correct')));
+  };
+
   const renderTransactionsView = () => {
     // Filter by active portfolio first, then by search
     const filtered = transactions.filter(tx => {
@@ -3950,6 +3980,7 @@ function InvestmentTracker() {
       renderMisfiledSkins(),
       renderCryptoPairs(),
       renderDividendDuplicates(),
+      renderDividendUnits(),
       renderLedgerIssues(),
       // P5-3.7: what banks, depots and wallets report vs MAERMIN
       window.MaerminReconcile && !demoMode && React.createElement(window.MaerminReconcile.Panel, {
@@ -4197,6 +4228,7 @@ function InvestmentTracker() {
         renderMisfiledSkins(),
         renderCryptoPairs(),
         renderDividendDuplicates(),
+        renderDividendUnits(),
         renderLedgerIssues()),
       h('div', { className: 'ui-tax-report__bar' },
         h(UIC.Select, { label: t.taxYear || 'Tax Year', value: currentYear, onChange: (e) => setTaxYear(parseInt(e.target.value, 10)),
