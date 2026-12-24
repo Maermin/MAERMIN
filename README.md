@@ -125,7 +125,7 @@ Sources (read 2026-10-03): [Parqet pricing](https://parqet.com/pricing) · [Parq
 ### Sync, reminders and AI
 | Feature | Description |
 |---------|-------------|
-| **Encrypted sync** | Opt-in, end-to-end encrypted: through your own Worker, a file (e.g. in a Syncthing, Dropbox or NAS folder) or a WebDAV/Nextcloud folder · every copy is signed with a key from your vault and checked on each read |
+| **Encrypted sync** | Opt-in, end-to-end encrypted: through your own Worker, a file (e.g. in a Syncthing, Dropbox or NAS folder) or a WebDAV/Nextcloud folder · an older copy at the destination never replaces newer bookings without asking · every copy is signed with a key from your vault and checked on each read |
 | **Push reminders** | Dividend days, Vorabpauschale, crypto tax-free dates and the IRA deadline, end-to-end encrypted through your Worker · optional price rules checked while the app is closed |
 | **Local MCP server** | `maermin-mcp` lets an AI assistant on your computer answer questions about your portfolio from your encrypted backup. The program runs locally; its answers go to the assistant and, with a cloud model, to its provider ([mcp/README.md](mcp/README.md)) |
 
