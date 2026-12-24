@@ -1062,8 +1062,8 @@ async function runBuild(browser, label, dir) {
       let a = '', b = '', c = '', said = '', focusOk = false, err = '';
       try {
         await openView(page, 'customize');
-        // B-4: seven sections plus First steps (audit E4) in the list, Allocation last: seven steps to the top
-        for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Move Allocation · Top Performers · Positions up' }).click();
+        // B-4: seven sections plus First steps (audit E4) in the list, Allocation seventh (before the return figures): six steps to the top
+        for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Move Allocation · Top Performers · Positions up' }).click();
         await page.waitForTimeout(150); // focus is restored after the re-render
         said = await page.locator('main [role="status"][aria-live="polite"]').last().innerText();
         focusOk = await page.evaluate(() => (document.activeElement && document.activeElement.getAttribute('data-dash-id')) === 'allocation');
@@ -4447,9 +4447,24 @@ async function runBuild(browser, label, dir) {
       await page.waitForTimeout(200);
       r.closed = await pop.count() === 0;
       r.focus = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-term'));
+      // the page scrolls by itself while content loads: the popover follows its
+      // button and closes only when the button has left the window. Centred first: at the
+      // lower edge (where a retried click may scroll it) 60 px would take it out of sight.
+      await btn.evaluate((b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.waitForTimeout(200);
+      await btn.click(); await pop.waitFor({ timeout: 5000 });
+      const gap = () => page.evaluate(() => { const p = document.querySelector('[data-testid="glossary-pop"]'), b = document.querySelector('[data-testid="ov-returns"] .mx-term__info[data-term="xirr"]'); return p ? Math.round(p.getBoundingClientRect().top - b.getBoundingClientRect().bottom) : null; });
+      const y0 = await page.evaluate(() => scrollY);
+      await page.evaluate(() => window.scrollBy({ top: -60, behavior: 'instant' }));
+      await page.waitForTimeout(300);
+      r.moved = y0 - await page.evaluate(() => scrollY); r.gap = await gap();
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.waitForTimeout(300);
+      r.scrolledAway = await pop.count() === 0;
     } catch (e) { err = e.message.split('\n')[0]; }
     ok('E6 (' + vp.width + ' px): "?" next to XIRR explains it, without leaving the Overview', !err && /What is XIRR/.test(r.label || '') && /money/.test(r.text || '') && r.expanded === 'true' && r.stayed === 1, err || JSON.stringify(r));
     ok('E6 (' + vp.width + ' px): the popover is on screen; Escape closes it and focus returns', !err && r.onScreen && r.closed && r.focus === 'xirr', err || JSON.stringify(r));
+    ok('E6 (' + vp.width + ' px): the popover follows its button when the page moves a little and closes when the button is gone', !err && r.moved > 0 && r.gap !== null && Math.abs(r.gap - 6) <= 2 && r.scrolledAway, err || JSON.stringify(r));
     ok('no page errors in the glossary session (' + vp.width + ' px)', errors.length === 0, errors.join(' | '));
     await context.close();
   }
