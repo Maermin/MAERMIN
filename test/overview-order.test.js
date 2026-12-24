@@ -24,7 +24,8 @@ ok('a stored string survives (as saved in localStorage)', D.sectionOrder(JSON.st
 const FOUR = ['valueChart', 'statCards', 'returnFigures', 'allocation'];
 // Phase 6 B-4: "What it is made of" after the chart, "Next up" after the
 // stat cards, the holdings map before the allocation.
-const SEVEN = ['valueChart', 'composition', 'statCards', 'nextUp', 'returnFigures', 'holdingsMap', 'allocation'];
+// 2026-12-24 (owner's decision, REVIEW L-06): the holdings come before the return figures.
+const SEVEN = ['valueChart', 'composition', 'statCards', 'nextUp', 'holdingsMap', 'allocation', 'returnFigures'];
 // Audit 2026-10-24 feature 4: the "First steps" card leads the list; the B-4 order of the sections below it is unchanged.
 ok('B-4: the built-in list adds composition, Next up and the holdings map around the four sections', D.DEFAULT_WIDGETS.map(w => w.id).filter(id => id !== 'firstSteps').join() === SEVEN.join());
 ok('E4: "First steps" is the first widget', D.DEFAULT_WIDGETS[0].id === 'firstSteps');
