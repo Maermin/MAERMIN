@@ -86,6 +86,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var list = years(props.transactions, today);
     var st = React.useState(list[0] || null), year = st[0], setYear = st[1];
     var cs = React.useState(''), copied = cs[0], setCopied = cs[1];
+    var ps = React.useState(''), pdf = ps[0], setPdf = ps[1]; // '' | 'busy' | an error message
     if (!list.length) return null;
     var y = list.indexOf(year) > -1 ? year : list[0];
     var r = review({ year: y, transactions: props.transactions, today: today, figures: props.figures, snapshots: props.snapshots, snapshotState: props.snapshotState });
@@ -97,6 +98,10 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       var text = shareText(r);
       var done = function () { setCopied(text); };
       try { navigator.clipboard.writeText(text).then(done, done); } catch (e) { done(); }
+    };
+    var annual = function () {
+      setPdf('busy');
+      Promise.resolve().then(function () { return props.annualReport(y); }).then(function () { setPdf(''); }, function (e) { setPdf(__('arFailed', 'The PDF could not be created: {msg}', { msg: (e && e.message) || String(e) })); });
     };
     var picker = list.length > 1 && UIC.Segmented
       ? h(UIC.Segmented, { size: 'sm', label: __('yrPick', 'Year'), value: y, onChange: setYear, options: list.slice(0, 6).map(function (x) { return { value: x, label: String(x) }; }) })
@@ -115,6 +120,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         + (r.value ? '' : ' · ' + __('yrNoValue', 'No value history for the start or end of this year on this device.'))),
       h('div', { className: 'ui-actions' },
         UIC.Button ? h(UIC.Button, { size: 'sm', 'data-testid': 'year-review-copy', onClick: copy }, __('yrCopy', 'Copy summary (percent only)')) : null,
+        UIC.Button && props.annualReport ? h(UIC.Button, { size: 'sm', 'data-testid': 'annual-report', disabled: pdf === 'busy', onClick: annual }, pdf === 'busy' ? __('arBusy', 'Creating the PDF…') : __('arButton', 'Annual report (PDF)')) : null,
+        pdf && pdf !== 'busy' ? h('span', { className: 'tone-loss', role: 'alert' }, pdf) : null,
         copied ? h('span', { className: 'ui-muted', role: 'status', 'data-testid': 'year-review-copied' }, __('yrCopied', 'Copied: {text}', { text: copied })) : null));
   }
 

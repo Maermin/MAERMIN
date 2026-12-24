@@ -4492,9 +4492,19 @@ async function runBuild(browser, label, dir) {
       const copied = page.locator('[data-testid="year-review-copied"]');
       await copied.waitFor({ timeout: 5000 });
       r.copied = await copied.innerText();
+      try { // F-06: the annual report, a real PDF (jsPDF from cdnjs)
+        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.locator('[data-testid="annual-report"]').click()]);
+        r.pdfName = download.suggestedFilename();
+        r.pdf = await readFile(await download.path());
+      } catch (e) { r.pdf = null; }
     } catch (e) { err = e.message.split('\n')[0]; }
     ok('E8: Performance shows the year in review with its figures', !err && /Year in review \d{4}/.test(r.title || '') && /invested,realized,dividends,fees,taxes/.test(r.tiles || ''), err || JSON.stringify(r));
     ok('E8: the copied summary has percentages and counts, no amounts or currency', !err && /My MAERMIN year \d{4}/.test(r.copied || '') && !/[€$]|\d+[.,]\d{2}(?!\s?%)/.test((r.copied || '').replace(/[+−-]?\d+[.,]\d\s?%/g, '')), err || JSON.stringify(r));
+    const bytes = r.pdf && r.pdf.length, pdfHead = r.pdf && r.pdf.subarray(0, 5).toString();
+    delete r.pdf;
+    if (bytes) ok('F-06: Year in review downloads the annual report as a PDF', pdfHead === '%PDF-' && bytes > 10000 && /^maermin-annual-report-\d{4}\.pdf$/.test(r.pdfName), JSON.stringify({ bytes, pdfHead, name: r.pdfName }));
+    else if (process.env.CI || JSPDF_DIR) ok('F-06: Year in review downloads the annual report as a PDF', false, err || 'no download');
+    else console.log('  - annual report skipped (jsPDF not reachable; set JSPDF_DIR to test offline)');
     ok('no page errors in the year-review session', errors.length === 0, errors.join(' | '));
     await context.close();
   }
