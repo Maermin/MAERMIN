@@ -448,8 +448,9 @@ they add no `SENSITIVE_KEYS` and need no migration.
 - `npm run build:web` — `build.mjs` reads `index.html`, concatenates local
   scripts in order, minifies with esbuild, emits `dist/` (+ PWA assets). CDN
   scripts keep their SRI hashes.
-- `npm test` — `test/run-all.mjs` runs every `test/*.test.js` in a child process
-  and fails on any non-zero exit. Tests exercise the **real** modules via the
+- `npm test` — `test/run-all.mjs` runs every `test/*.test.js` in a child process,
+  up to eight at once (`TEST_JOBS=1`: one by one), and fails on any non-zero exit.
+  A suite must not rely on another one's files or ports. Tests exercise the **real** modules via the
   Node export, with minimal DOM/crypto stubs.
 - `npm run check` — `node --check` on every JS file (fast syntax gate), plus the i18n
   guard (every key in en and de, no new hardcoded UI text), the colour guard (no new
