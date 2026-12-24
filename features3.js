@@ -229,7 +229,7 @@ function PositionDetailModal({ position, transactions, prices, theme, formatPric
   const h = React.createElement;
   const sym = getCurrencySymbol();
   const money = (v) => `${formatPrice(v)} ${sym}`;
-  const signed = (v) => `${v >= 0 ? '+' : ''}${formatPrice(v)} ${sym}`;
+  const signed = (v) => `${v > 0 ? '+' : ''}${formatPrice(v)} ${sym}`;
   const TONE = window.MaerminComponents.toneOf;
   const figures = position.closedRow ? [
     // P4-2: a fully sold position - realised figures from the FIFO ledger

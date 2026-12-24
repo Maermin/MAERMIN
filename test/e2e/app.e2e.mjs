@@ -4103,6 +4103,70 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // Tax year in steps (tax-steps.js): the checklist above the Tax tabs, its
+  // links into the report, and the report's contents list.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    const r = {};
+    let err = '';
+    const status = (id) => page.locator('[data-testid="tax-steps"] li[data-step="' + id + '"]').getAttribute('data-status');
+    const top = (sel) => page.locator(sel).evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), h: window.innerHeight, focus: document.activeElement === el }));
+    const shot = async (n) => { if (process.env.SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT + '-' + n + '.png' }); } };
+    try {
+      await page.goto(base + '/index.html?demo');
+      await page.locator('nav.ui-rail').waitFor({ timeout: 30000 });
+      await page.keyboard.press('Escape');
+      await openView(page, 'tax');
+      const card = page.locator('[data-testid="tax-steps"]');
+      await card.waitFor({ timeout: 15000 });
+      r.steps = await card.locator('li[data-step]').evaluateAll((els) => els.map((e) => e.getAttribute('data-step')).join());
+      r.docsNow = await status('documents');
+      await shot('d');
+      const last = String(new Date().getFullYear() - 1);
+      await page.locator('[data-testid="tax-steps-year"]').selectOption(last);
+      await page.waitForTimeout(500);
+      r.docs = await status('documents'); r.cert = await status('certificate');
+      await card.locator('[data-step-open="certificate"]').click();
+      await page.locator('[data-testid="tax-cert-panel"]').waitFor({ timeout: 10000 });
+      await page.waitForTimeout(400);
+      r.jump = await top('[data-testid="tax-cert-panel"]');
+      await shot('jump');
+      await card.locator('[data-step-open="funds"]').click();
+      await page.waitForTimeout(400);
+      r.fund = await top('[data-testid="gt-panel"]');
+      r.groups = await page.locator('[data-tax-group]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tax-group')).join());
+      r.return = await page.locator('[data-tax-group="return"]').evaluate((el) => !!el.querySelector('[data-testid="kap-panel"]') && !!el.querySelector('[data-testid="tax-cert-panel"]'));
+      await page.locator('[data-tax-toc="settings"]').click();
+      await page.waitForTimeout(400);
+      r.toc = await top('[data-tax-group="settings"]');
+      // a change in a section reaches the checklist: every portfolio marked as a broker without withholding
+      const marks = page.locator('[data-testid="kap-panel"] input[type="checkbox"]');
+      for (let i = 0, n = await marks.count(); i < n; i++) if (!(await marks.nth(i).isChecked())) { await marks.nth(i).click(); await page.waitForTimeout(200); }
+      await page.waitForTimeout(400);
+      r.foreign = await status('certificate');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(500);
+      r.wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      await card.scrollIntoViewIfNeeded(); await shot('m');
+      await page.locator('[data-testid="tax-toc"]').scrollIntoViewIfNeeded(); await shot('m-toc');
+      await page.locator('.ui-tax-report select', { has: page.locator('option[value="us"]') }).first().selectOption('us');
+      await page.waitForTimeout(600);
+      r.us = { card: await card.count(), groups: await page.locator('[data-tax-group]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tax-group')).join()) };
+    } catch (e) { err = e.message.split('\n')[0]; }
+    const inView = (x, max = 0.5) => x && x.top >= 60 && x.top < x.h * max && x.focus;
+    ok('Tax: a checklist with six steps for the running year, its documents not due yet', !err && r.steps === 'data,funds,allowance,cash,certificate,documents' && r.docsNow === 'later', err || JSON.stringify(r));
+    ok('Tax: for the past year the certificate and the documents are open', !err && r.docs === 'open' && r.cert === 'open', err || JSON.stringify(r));
+    ok('Tax: a step opens its section of the report and moves the focus there', !err && inView(r.jump) && inView(r.fund), err || JSON.stringify(r));
+    ok('Tax: the report is grouped, the tax return second, and the contents list jumps', !err && r.groups === 'year,return,plan,sale,settings' && r.return && inView(r.toc, 1) /* the last section: the page ends below it */, err || JSON.stringify(r));
+    ok('Tax: marking every broker as foreign makes the certificate unnecessary at once', !err && r.foreign === 'none', err || JSON.stringify(r));
+    ok('Tax: no sideways scrolling on a phone; other countries keep the grouped report without the German checklist', !err && r.wide <= 0 && r.us && r.us.card === 0 && r.us.groups === 'year,return', err || JSON.stringify(r));
+    ok('no page errors in the tax-steps session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // Feature (audit 2026-10-24 E5): "Since your last visit". The first open of
   // a new day shows what was booked since the last visit day; the same day
   // again shows nothing; the visit day is stored device-local and plain.
@@ -4281,6 +4345,75 @@ async function runBuild(browser, label, dir) {
     ok('E9: the Tax view stays in EUR', !err && /€/.test(r.tax || '') && !/\d CHF/.test(r.tax || ''), err || (r.tax || '').slice(0, 200));
     ok('no page errors in the reporting-currency session', errors.length === 0, errors.join(' | '));
     await context.close();
+  }
+
+  // Look (REVIEW 2026-12 L-01 to L-05): zero is neutral, no half-cut label in
+  // the holdings map, one line under a table row, one word per period.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+    await wire(context, external);
+    let page = await context.newPage();
+    const errors = watch(page);
+    let own = null;
+    const r = {};
+    let err = '';
+    const shot = async (n) => { if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.SHOT + '-' + n + '.png' }); } };
+    // labels whose text box sticks out of the tile's lower edge although it is shown
+    const cut = () => page.locator('.ui-map__tile').evaluateAll((els) => els.flatMap((el) => { const T = el.getBoundingClientRect();
+      return [...el.children].filter((c) => getComputedStyle(c).visibility !== 'hidden' && c.getBoundingClientRect().bottom > T.bottom + 1).map((c) => c.textContent + ' ' + Math.round(T.width) + 'x' + Math.round(T.height)); }));
+    try {
+      await page.goto(base + '/index.html?demo');
+      await page.locator('nav.ui-rail').waitFor({ timeout: 30000 });
+      await page.keyboard.press('Escape');
+      await openView(page, 'overview');
+      await page.locator('.ui-map__tile').first().waitFor({ timeout: 10000 });
+      await page.locator('.ui-map').first().scrollIntoViewIfNeeded(); await shot('map');
+      r.tiles = await page.locator('.ui-map__tile').count(); r.cut = await cut();
+      await openView(page, 'returns');
+      await page.locator('[data-testid="returns-money"]').waitFor({ timeout: 10000 });
+      r.held = await page.locator('[data-testid="returns-money"]').innerText();
+      await openView(page, 'tax');
+      await page.locator('.ui-fifo tbody tr').first().waitFor({ timeout: 10000 });
+      r.lines = await page.locator('.ui-fifo tbody tr').first().evaluate((tr) => [...new Set([...tr.children].map((c) => getComputedStyle(c).borderBottomColor))].length);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openView(page, 'overview');
+      await page.waitForTimeout(600);
+      r.cutPhone = await cut();
+      await openView(page, 'transactions');
+      await page.locator('.ui-plist__meta').first().waitFor({ timeout: 10000 });
+      // where the separators are drawn: none at the start of a line
+      r.meta = await page.locator('.ui-plist__meta').evaluateAll((els) => els.filter((m) => [...m.children].some((s) => [...s.childNodes].some((n) => {
+        if (n.nodeType !== 3 || !/^\s*·\s*$/.test(n.data)) return false;
+        const g = document.createRange(); const at = n.data.indexOf('·'); g.setStart(n, at); g.setEnd(n, at + 1);
+        return g.getBoundingClientRect().left < m.getBoundingClientRect().left + 4;
+      }))).length);
+      await shot('tx');
+      // a vault of its own: a holding without a quote is valued at cost, so its gain is zero
+      own = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+      await wire(own, external);
+      page = await own.newPage();
+      await createVault(page, base);
+      await page.evaluate(() => {
+        localStorage.setItem('maermin_onboarded', '1');
+        localStorage.setItem('maermin_schema_version', String(window.MaerminMigrations.LATEST));
+        localStorage.setItem('transactions', JSON.stringify([{ id: 'z1', type: 'buy', category: 'stocks', symbol: 'NOQUOTE', quantity: 1, price: 100, currency: 'EUR', date: '2026-01-02', portfolioId: 'default' }]));
+      });
+      await page.waitForTimeout(1500);
+      await unlock(page, base);
+      await page.keyboard.press('Escape');
+      await openView(page, 'overview');
+      await page.locator('.ui-ov-tiles .ui-stat').first().waitFor({ timeout: 10000 });
+      await page.waitForTimeout(1500);
+      r.zero = await page.locator('main').evaluate((m) => (m.innerText.match(/[+▲▼−-]\s?0\.00/g) || []).join());
+      await shot('zero');
+    } catch (e) { err = e.message.split('\n')[0]; }
+    ok('L-01: no tile of the holdings map shows a label cut in half, desktop and phone', !err && r.tiles > 5 && r.cut.length === 0 && r.cutPhone.length === 0, err || JSON.stringify(r));
+    ok('L-03: a gain of zero has no sign and no arrow', !err && r.zero === '', err || JSON.stringify(r));
+    ok('L-04: the line under a table row has one colour', !err && r.lines === 1, err || JSON.stringify(r));
+    ok('L-05: no detail on a phone starts with a separator; a long holding period is in years', !err && r.meta === 0 && /\d\.\d years/.test(r.held || ''), err || JSON.stringify(r));
+    ok('no page errors in the look session', errors.length === 0, errors.join(' | '));
+    await context.close();
+    if (own) await own.close();
   }
 
   // Feature (audit 2026-10-24 E6): glossary popovers. The "?" next to XIRR

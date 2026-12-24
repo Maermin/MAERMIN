@@ -71,7 +71,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     if (!result.rows.length) return null;
     var I = window.MaerminI18n;
     var pct = function (n) { return I.pct(n, 2, true); };
-    var pp = function (n) { return __('ppValue', '{v} pp', { v: (n >= 0 ? '+' : '') + I.num(n, 2) }); };
+    var pp = function (n) { return __('ppValue', '{v} pp', { v: (n > 0 ? '+' : '') + I.num(n, 2) }); };
     // limit: rows shown (default 8 for the Overview; the Attribution view shows all).
     var limit = (props && props.limit) || 8;
     var top = result.rows.slice(0, limit);

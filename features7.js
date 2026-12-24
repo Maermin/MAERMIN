@@ -86,7 +86,7 @@ function PerformanceAttribution({ portfolio, prices, transactions, exchangeRate,
   const first = result.rows[0], last = result.rows[result.rows.length - 1];
   const best = first && first.contributionPP > 0 ? first : null;
   const worst = last && last.contributionPP < 0 ? last : null;
-  const pp = (r) => __('ppValue', '{v} pp', { v: (r.contributionPP >= 0 ? '+' : '') + I.num(r.contributionPP, 2) });
+  const pp = (r) => __('ppValue', '{v} pp', { v: (r.contributionPP > 0 ? '+' : '') + I.num(r.contributionPP, 2) });
   const summary = (label, r, testid) => React.createElement(UIC.Card, { key: label, variant: 'answer', className: 'ui-ov-tile', 'data-testid': testid },
     React.createElement(UIC.Stat, { label, value: pp(r), tone: UIC.toneOf(r.contributionPP), sub: r.name }));
 

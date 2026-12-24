@@ -291,7 +291,7 @@
               e('span', null, __('hrSoldHeld', 'sold {date} · held {n} {n:day|days}', { date: I.date(t.date), n: t.days }))),
             e('div', { className: ['ui-rows__side', 'num'].join(' ') },
               e(UIC.ToneChip, { value: t.gain, text: pct(t.ret) }),
-              e('span', null, (t.gain >= 0 ? '+' : '') + money(t.gain) + (t.annualized !== null ? ' · ' + __('retPa', '{pct} p.a.', { pct: I.pct(t.annualized * 100, 1, true) }) : ''))));
+              e('span', null, (t.gain > 0 ? '+' : '') + money(t.gain) + (t.annualized !== null ? ' · ' + __('retPa', '{pct} p.a.', { pct: I.pct(t.annualized * 100, 1, true) }) : ''))));
         })));
     };
     var tradesCard = card('hr-trades', __('hrTradesTitle', 'Best and worst sales'),

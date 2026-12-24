@@ -3595,6 +3595,7 @@ function InvestmentTracker() {
 
     return React.createElement('div', { className: 'ui-tax' },
       summary,
+      renderTaxSteps(),
       React.createElement('div', { className: 'ui-tax__tools' },
         React.createElement(window.MaerminComponents.SectionSwitch, {
           label: t.navTaxFifo || 'Tax & FIFO', value: tab, onChange: setTab, 'data-testid': 'tax-sections',
@@ -4129,7 +4130,6 @@ function InvestmentTracker() {
 
     const stats  = isAllMode ? allPortfoliosStats : singleStats || allPortfoliosStats;
     const ovCash = cashOf(isAllMode ? 'all' : overviewMode); // P5-1.4: null without a clearing account
-    const isUp   = stats.totalProfit >= 0;
     const pctStr = window.MaerminI18n.pct(stats.totalProfitPercent, 2, true);
 
     // Label names depend on mode
@@ -4327,9 +4327,9 @@ function InvestmentTracker() {
             __('ovTotalInclCash', 'Total incl. cash: {amount}', { amount: `${formatPrice(stats.totalValue + ovCash)} ${getCurrencySymbol()}` }),
             ovCash < 0 ? currentTheme.danger : undefined, () => setActiveView('portfolios')),
           statCard(labelReturn,
-            `${isUp ? '+' : ''}${formatPrice(stats.totalProfit)} ${getCurrencySymbol()}`,
+            `${stats.totalProfit > 0 ? '+' : ''}${formatPrice(stats.totalProfit)} ${getCurrencySymbol()}`,
             __('ovAllTime', '{pct} all time', { pct: pctStr }),
-            isUp ? currentTheme.success : currentTheme.danger),
+            stats.totalProfit > 0 ? currentTheme.success : stats.totalProfit < 0 ? currentTheme.danger : undefined),
           statCard(__('ovDivExpected12m', 'Expected dividends (12m)'),
             (divOv && divOv.available) ? `${formatPrice(divOv.totalAnnual)} ${getCurrencySymbol()}` : '—',
             (divOv && divOv.available) ? __('perMonthYield', '{amount}/mo · {yield}', { amount: `${formatPrice(divOv.monthly)} ${getCurrencySymbol()}`, yield: window.MaerminI18n.pct(divOv.yield, 1) }) : (t.kpiDividendsNone || 'No dividend payers'),
@@ -4471,7 +4471,8 @@ function InvestmentTracker() {
             React.createElement('span', { className: 'ui-asset__name' }, name),
             sub ? React.createElement('span', { className: 'ui-asset__sub' }, sub) : null));
         const toneCls = (v) => v > 0 ? 'tone-gain' : v < 0 ? 'tone-loss' : '';
-        const signedMoney = (v) => `${v >= 0 ? '+' : ''}${money(v)}`;
+        const signedMoney = (v) => `${v > 0 ? '+' : ''}${money(v)}`;
+        const mark = (v) => v > 0 ? '▲ ' : v < 0 ? '▼ ' : ''; // zero is neutral: no sign, no mark, no colour
 
         const allocCard = React.createElement(UIC.Card, { title: __('ovAllocByClass', 'Allocation by asset class'), className: 'ui-ov-alloc' },
           React.createElement('div', { className: 'ui-donut' },
@@ -4501,7 +4502,7 @@ function InvestmentTracker() {
                 performers.map(p => React.createElement('li', { key: p.cat + p.sym },
                   asset(p.name, p.sym, p.color, p.cat === 'skins' ? glyph(p.sym) : p.sym),
                   React.createElement('span', { className: 'ui-rank__side' },
-                    React.createElement('b', { className: 'num ' + toneCls(p.pnlPct) }, (p.pnlPct >= 0 ? '▲ ' : '▼ ') + fmtPct(p.pnlPct)),
+                    React.createElement('b', { className: 'num ' + toneCls(p.pnlPct) }, mark(p.pnlPct) + fmtPct(p.pnlPct)),
                     React.createElement('span', { className: 'num' }, money(p.value))))))
             : React.createElement('p', { className: 'ui-muted' }, __('ovNoPriced', 'No priced positions yet — refresh prices to populate.'))
         );
@@ -4529,14 +4530,14 @@ function InvestmentTracker() {
                 React.createElement('span', { className: 'num' }, window.MaerminI18n.pct(w, 1)));
             } },
           { key: 'pnl', label: __('colPnl', 'P&L'), align: 'right', phone: 'sub', render: (p) => React.createElement('span', { className: 'ui-pnl ' + toneCls(p.pnl) },
-              React.createElement('b', null, signedMoney(p.pnl)), React.createElement('span', null, (p.pnl >= 0 ? '▲ ' : '▼ ') + fmtPct(p.pnlPct))) }
+              React.createElement('b', null, signedMoney(p.pnl)), React.createElement('span', null, mark(p.pnl) + fmtPct(p.pnlPct))) }
         ];
         const closedCols = [
           { key: 'asset', label: __('colAsset', 'Asset'), phone: 'title', render: (c) => asset(c.symbolName || c.symbol, c.symbol, catMeta(c.category).color, __('ovClosedOn', 'sold {date}', { date: window.MaerminI18n.date(c.closed) })) },
           { key: 'cost', label: __('colDisposedCost', 'Cost basis sold'), align: 'right', priority: 2, phone: 'meta', render: (c) => money(c.cost) },
           { key: 'proceeds', label: __('colProceeds', 'Proceeds'), align: 'right', phone: 'value', render: (c) => money(c.proceeds) },
           { key: 'gain', label: __('colRealizedPnl', 'Realised P&L'), align: 'right', phone: 'sub', render: (c) => React.createElement('span', { className: 'ui-pnl ' + toneCls(c.gain) },
-              React.createElement('b', null, signedMoney(c.gain)), React.createElement('span', null, c.ret === null ? '—' : (c.ret >= 0 ? '▲ ' : '▼ ') + fmtPct(c.ret * 100))) }
+              React.createElement('b', null, signedMoney(c.gain)), React.createElement('span', null, c.ret === null ? '—' : mark(c.ret) + fmtPct(c.ret * 100))) }
         ];
         const posTable = showClosed
           ? React.createElement(UIC.Table, {
@@ -5273,6 +5274,67 @@ function InvestmentTracker() {
     return taxReport;
   };
 
+  // Opens the Tax Report at one of its sections (contents list, tax-steps.js).
+  const openTaxSection = (selector) => {
+    setTaxTab('report');
+    setTimeout(() => {
+      const el = document.querySelector(selector);
+      if (!el) return;
+      const box = el.querySelector('details');
+      if (box && selector.includes('tax-checks')) box.open = true;
+      el.setAttribute('tabindex', '-1');
+      el.scrollIntoView({ behavior: 'instant', block: 'start' });
+      el.focus({ preventScroll: true });
+    }, 60);
+  };
+
+  // The checklist above the Tax tabs: what is left to do for the chosen year
+  // (tax-steps.js), read from the same modules as the sections it opens.
+  const renderTaxSteps = () => {
+    const TSt = window.MaerminTaxSteps, GTV = window.MaerminGermanTaxView, GT = window.TaxCalculationEngine && window.TaxCalculationEngine.GermanTax;
+    if (!TSt || !GTV || !GT || taxJurisdiction !== 'de' || !transactions.length) return null;
+    const year = taxYear, today = window.MaerminUtils.todayISO();
+    const list = (() => {
+      try {
+        const T = window.MaerminTickers, VF = window.MaerminVapForecast, HV = window.MaerminHarvest, TC = window.MaerminTaxCert, AK = window.MaerminAnlageKap;
+        const TSm = window.MaerminTaxSettings, LT = window.MaerminLookThrough;
+        const settings = TSm ? TSm.load() : null, fundTypes = GT.loadFundTypes();
+        const isFund = (sym, name) => !!(LT && LT.isFundCandidate && LT.isFundCandidate(sym, name));
+        const funds = GTV.worksheetFunds(transactions, { year, portfolio: (portfolio || {}).stocks, fundTypes, records: GT.loadVapRecords(), isFund });
+        const report = getTaxReport(year);
+        const detail = report && report.summary && report.summary.germanDetail;
+        const total = detail ? detail.sparerpauschbetrag || 0 : 0, left = Math.max(0, total - (detail ? detail.sparerpauschbetragUsed || 0 : 0));
+        // The two costly parts are kept until the report, the prices or the day change.
+        const plan = HV && today.slice(0, 7) === year + '-12' && left >= 0.5 ? memoBy('taxStepsPlan', [report, prices, today], () => {
+          try {
+            return HV.plan(transactions, { date: today, prices, fee: { fixed: 0, pct: 0 } }, { baseCurrency: 'EUR', exchangeRate, fxAt, separateDepots: window.MaerminTaxReport.separateDepots({ jurisdiction: 'de', portfolios }) }).status;
+          } catch (e) { return null; }
+        }) : null;
+        const vap = VF ? memoBy('taxStepsVap', [report, prices, taxPriceHistory, today], () => {
+          const fc = VF.forecast(transactions, { asOf: today, priceHistory: taxPriceHistory, prices, exchangeRate, fundTypes, vapRecords: GT.loadVapRecords(), basiszinsOverrides: GT.loadBasiszinsOverrides(),
+            freistellungsauftrag: settings ? settings.freistellungsauftrag : 1000, kirchensteuer: settings ? settings.kirchensteuer : GT.loadKirchensteuerRate(), isFund });
+          return { year: fc.year, deemedOn: fc.deemedOn, funds: fc.rows.length, cashNeeded: fc.totals.cashNeeded, cashMax: fc.totals.taxWithoutAllowance, missing: fc.missing };
+        }) : null;
+        const certs = TC ? TC.forYear(TC.load(), year) : [];
+        const certificates = memoBy('taxStepsCerts', [report, JSON.stringify(certs)], () => TSt.certificates(certs, (c) => TC.maerminFigures(transactions, c, { baseCurrency: 'EUR', exchangeRate, fxAt })));
+        const foreign = AK ? AK.loadForeign() : [];
+        const dataIssues = ledgerIssuesBase.concat(healthIssues()).filter(i => i.severity === 'warning').length
+          + (T && T.findMisfiledSkins && T.findMisfiledSkins(transactions).length ? 1 : 0)
+          + (DC && DC.cryptoPairs && DC.cryptoPairs(transactions).length ? 1 : 0)
+          + (DC && DC.dividendDuplicates && DC.dividendDuplicates(transactions).length ? 1 : 0);
+        return TSt.steps({ year, today, dataIssues, funds: { total: funds.length, untyped: funds.filter(f => !fundTypes[f.symbol]).map(f => f.symbol) },
+          allowance: { total, left, plan }, vap,
+          certificates: { ...certificates, domestic: transactions.some(tx => !foreign.includes(String(tx.portfolioId || 'default'))) } });
+      } catch (e) { console.warn('[TAX] checklist failed:', e); return null; }
+    })();
+    if (!list) return null;
+    const target = { data: '[data-testid="tax-checks"]', funds: '[data-testid="gt-panel"]', allowance: '[data-testid="harvest-panel"]', cash: '[data-testid="vap-forecast-panel"]', certificate: '[data-testid="tax-cert-panel"]', documents: '[data-tax-group="return"]' };
+    return React.createElement(TSt.Card, {
+      steps: list, year, years: GTV.taxYears(transactions, new Date().getFullYear()), onYear: setTaxYear, onOpen: (id) => openTaxSection(target[id]),
+      formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+    });
+  };
+
   const renderTaxView = () => {
     const currentYear = taxYear;
 
@@ -5288,12 +5350,20 @@ function InvestmentTracker() {
     const UIC = window.MaerminComponents;
     const h = React.createElement;
     const sym = getCurrencySymbol();
+    const groupTitle = {
+      year: __('txGroupYear', 'Tax for {y}', { y: currentYear }), return: __('txGroupReturn', 'For the tax return'), plan: __('txGroupPlan', 'Before the year ends'),
+      sale: __('txGroupSale', 'Plan a sale'), settings: __('txGroupSettings', 'Tax settings')
+    };
+    const groups = ['year', 'return'].concat(taxJurisdiction === 'de' ? ['plan', 'sale', 'settings'] : []);
+    const group = (id, show, ...panels) => show ? h('section', { key: id, 'data-tax-group': id, className: ['ui-stack', 'ui-tax-group'].join(' '), 'aria-label': groupTitle[id] },
+      h('h2', { className: 'ui-section-title' }, groupTitle[id]), ...panels) : null;
 
     return h('div', { className: ['ui-view', 'ui-view--cont', 'ui-tax-report'].join(' ') },
-      renderMisfiledSkins(),
-      renderCryptoPairs(),
-      renderDividendDuplicates(),
-      renderLedgerIssues(),
+      h('div', { className: 'ui-tax-checks', 'data-testid': 'tax-checks' },
+        renderMisfiledSkins(),
+        renderCryptoPairs(),
+        renderDividendDuplicates(),
+        renderLedgerIssues()),
       h('div', { className: 'ui-tax-report__bar' },
         h(UIC.Select, { label: t.taxYear || 'Tax Year', value: currentYear, onChange: (e) => setTaxYear(parseInt(e.target.value, 10)),
           options: availableYears.map(y => ({ value: y, label: String(y) })) }),
@@ -5314,143 +5384,152 @@ function InvestmentTracker() {
         h(UIC.Stat, { className: 'ui-tile', label: (taxData.labels && taxData.labels.longTerm) || t.longTermGains || 'Long-term', value: `${formatPrice(taxData.longTerm || 0)} ${sym}` }),
         h(UIC.Stat, { className: 'ui-tile', label: t.taxLiability || 'Est. Tax', value: `${formatPrice(taxData.taxLiability || 0)} ${sym}`, tone: taxData.taxLiability > 0 ? 'warning' : null })),
 
-      // Tax advisor (WI-3): forward-looking crypto Freigrenze countdown +
-      // Sparerpauschbetrag headroom + loss-harvesting findings. Estimate only.
-      taxJurisdiction === 'de' && window.MaerminTaxAdvisor && window.MaerminTaxAdvisor.Panel &&
-        React.createElement(window.MaerminTaxAdvisor.Panel, {
-          transactions, prices, exchangeRate, fxAt, taxOwner, privacyMode,
-          ...(() => {
-            // Feed the advisor the three German loss pots from the SAME report
-            // the KPIs use: direct shares, funds + other capital income, and
-            // sec. 23 private sales. Funds are identified by the user's fund-
-            // type classification or the X-Ray fund heuristic.
-            const GT = window.TaxCalculationEngine && window.TaxCalculationEngine.GermanTax;
-            const fundTypes = (GT && GT.loadFundTypes) ? GT.loadFundTypes() : {};
-            const LT = window.MaerminLookThrough;
-            const isFund = (sym, name) => {
-              const S = String(sym || '').toUpperCase();
-              if (fundTypes[S] && fundTypes[S] !== 'none') return true;
-              return !!(LT && LT.isFundCandidate && LT.isFundCandidate(S, name));
-            };
-            const book = allPortfoliosPortfolio || portfolio;
-            const positions = ((book && book.stocks) || []).map((p) => {
-              const sym = p.symbol || p.name || '';
-              const px = prices[sym] || prices[String(sym).toLowerCase()] || prices[String(sym).toUpperCase()] || 0;
-              const amount = parseFloat(p.amount) || 0;
-              return { symbol: sym, category: 'stocks', isFund: isFund(sym, p.name),
-                costBasisEUR: amount * (parseFloat(p.purchasePrice) || 0), currentValueEUR: px > 0 ? amount * px : amount * (parseFloat(p.purchasePrice) || 0) };
-            });
-            // Pots + the Sparerpauschbetrag (limit and usage) the report applied.
-            return { positions, taxData: window.MaerminTaxAdvisor.taxDataFromReport(taxReport, isFund) };
-          })(),
-          theme: currentTheme, t, formatPrice, getCurrencySymbol
-        }),
-
-      // German fund taxation fold-in (no new tab): Vorabpauschale per
-      // accumulating fund + Teilfreistellung classification + the statutory
-      // ordered computation. Only relevant for the German jurisdiction.
-      taxJurisdiction === 'de' && window.MaerminGermanTaxView && window.MaerminGermanTaxView.Panel &&
-        React.createElement(window.MaerminGermanTaxView.Panel, {
-          transactions, portfolio, prices, priceHistory: taxPriceHistory, year: currentYear, exchangeRate, fxAt,
-          theme: currentTheme, t, formatPrice, getCurrencySymbol,
+      // The sections in the order of the work, with a contents list (tax-steps.js opens them).
+      groups.length > 2 && h('nav', { className: 'ui-tax-toc', 'data-testid': 'tax-toc', 'aria-label': __('txTocLabel', 'Sections of the tax report') },
+        groups.map(id => h(UIC.Button, { key: id, size: 'sm', 'data-tax-toc': id, onClick: () => openTaxSection(`[data-tax-group="${id}"]`) }, groupTitle[id]))),
+      group('year', true,
+        // German fund taxation fold-in (no new tab): Vorabpauschale per
+        // accumulating fund + Teilfreistellung classification + the statutory
+        // ordered computation. Only relevant for the German jurisdiction.
+        taxJurisdiction === 'de' && window.MaerminGermanTaxView && window.MaerminGermanTaxView.Panel &&
+          React.createElement(window.MaerminGermanTaxView.Panel, {
+            transactions, portfolio, prices, priceHistory: taxPriceHistory, year: currentYear, exchangeRate, fxAt,
+            theme: currentTheme, t, formatPrice, getCurrencySymbol,
+            onChange: () => setTaxSettingsRev(r => r + 1)
+          }),
+        // P5-4.1: loss carry-forward per pot, from the same report, with the
+        // opening balances from the last assessment and a per-portfolio view.
+        taxJurisdiction === 'de' && window.MaerminLossCarry && React.createElement(window.MaerminLossCarry.Panel, {
+          theme: currentTheme, report: taxReport, transactions, portfolios, year: currentYear, exchangeRate, fxAt,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR'),
           onChange: () => setTaxSettingsRev(r => r + 1)
         }),
-      // P5-4.1: loss carry-forward per pot, from the same report, with the
-      // opening balances from the last assessment and a per-portfolio view.
-      taxJurisdiction === 'de' && window.MaerminLossCarry && React.createElement(window.MaerminLossCarry.Panel, {
-        theme: currentTheme, report: taxReport, transactions, portfolios, year: currentYear, exchangeRate, fxAt,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR'),
-        onChange: () => setTaxSettingsRev(r => r + 1)
-      }),
-      // P5-4.3: the Vorabpauschale expected for the coming January and the
-      // cash needed on the clearing account.
-      taxJurisdiction === 'de' && window.MaerminVapForecast && React.createElement(window.MaerminVapForecast.Panel, {
-        theme: currentTheme, transactions, prices, priceHistory: taxPriceHistory, exchangeRate, portfolios, rev: taxSettingsRev,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // P5-4.4: December plan - sell and buy back to use the rest of the
-      // Sparerpauschbetrag, checked through the same report.
-      taxJurisdiction === 'de' && window.MaerminHarvest && React.createElement(window.MaerminHarvest.Panel, {
-        theme: currentTheme, transactions, prices, exchangeRate, fxAt, portfolios, rev: taxSettingsRev,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // P5-4.5: per coin what is tax-free today and in 1-12 months.
-      taxJurisdiction === 'de' && window.MaerminCryptoCalendar && React.createElement(window.MaerminCryptoCalendar.Panel, {
-        theme: currentTheme, transactions, prices, exchangeRate, fxAt, rev: taxSettingsRev,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // P5-4.6: cost basis and gains under FIFO, LIFO, HIFO and average cost.
-      taxJurisdiction === 'de' && window.MaerminCostMethods && React.createElement(window.MaerminCostMethods.Panel, {
-        theme: currentTheme, transactions, prices, exchangeRate, fxAt, year: currentYear, portfolios, rev: taxSettingsRev,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // P5-4.2: "if I sell X": lots, gain and the extra tax through the same report.
-      taxJurisdiction === 'de' && window.MaerminSellSim && React.createElement(window.MaerminSellSim.Panel, {
-        theme: currentTheme, transactions, prices, exchangeRate, fxAt, portfolios, rev: taxSettingsRev,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // Freistellungsaufträge per broker (P2-6): orders vs the allowance, and
-      // the headroom left at each broker from its portfolios' income.
-      taxJurisdiction === 'de' && window.MaerminFSA && React.createElement(window.MaerminFSA.Panel, {
-        theme: currentTheme, transactions, portfolios, year: currentYear, exchangeRate, fxAt,
-        allowance: (() => { const TSm = window.MaerminTaxSettings; try { return TSm ? TSm.load().freistellungsauftrag : 1000; } catch (e) { return 1000; } })(),
-        // Orders are EUR amounts: shown in EUR whatever the display currency.
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // P5-4.9: Austria - the computation under § 27a EStG and the fund inputs.
-      taxJurisdiction === 'at' && window.MaerminATTax && React.createElement(window.MaerminATTax.Panel, {
-        theme: currentTheme, report: taxReport, transactions, year: currentYear,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR'),
-        onChange: () => setTaxSettingsRev(r => r + 1)
-      }),
-      // P5-4.11: US - IRA / Roth IRA / 401(k) contributions against the IRS limits.
-      taxJurisdiction === 'us' && window.MaerminUSContrib && React.createElement(window.MaerminUSContrib.Panel, {
-        theme: currentTheme, transactions, portfolios, exchangeRate, year: currentYear, privacy: privacyMode
-      }),
-      // P5-4.10: Switzerland - the Wertschriftenverzeichnis, DA-1 and the KS 36 check.
-      taxJurisdiction === 'ch' && window.MaerminCHTax && React.createElement(window.MaerminCHTax.Panel, {
-        theme: currentTheme, report: taxReport, year: currentYear, privacy: privacyMode,
-        onChange: () => setTaxSettingsRev(r => r + 1)
-      }),
-      // P5-4.8: statement of assets (optionally AES-256 protected), cost
-      // roll-forward, DATEV-style bookings and the crypto source-of-funds trace.
-      window.MaerminStatements && React.createElement(window.MaerminStatements.Panel, {
-        theme: currentTheme, transactions, portfolios, prices, exchangeRate, fxAt, year: currentYear,
-        owner: taxOwner && taxOwner.name ? taxOwner.name : ''
-      }),
-      // P5-4.7: the bank's Jahressteuerbescheinigung against MAERMIN, per line.
-      taxJurisdiction === 'de' && window.MaerminTaxCert && React.createElement(window.MaerminTaxCert.Panel, {
-        theme: currentTheme, transactions, portfolios, year: currentYear, exchangeRate, fxAt, rev: taxSettingsRev,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // Anlage KAP / KAP-INV lines for portfolios at a broker without German
-      // withholding (P2-6).
-      taxJurisdiction === 'de' && window.MaerminAnlageKap && React.createElement(window.MaerminAnlageKap.Panel, {
-        theme: currentTheme, transactions, portfolios, year: currentYear, exchangeRate, fxAt,
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // P4-3: foreign withholding tax per country (estimate, German rules)
-      taxJurisdiction === 'de' && window.MaerminWithholding && React.createElement(window.MaerminWithholding.Panel, {
-        theme: currentTheme, year: currentYear, dividends: (taxReport && taxReport.dividends) || [],
-        formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
-      }),
-      // P5-1.3: cash bookings of the year, for information (not part of the computed tax)
-      (() => {
-        const cb = taxReport && taxReport.summary && taxReport.summary.cashBookings;
-        const keys = cb ? ['tax', 'tax_refund', 'fee', 'fee_refund', 'interest_charge'].filter(k => cb[k] > 0) : [];
-        if (!keys.length) return null;
-        return React.createElement(window.MaerminComponents.Card, { 'data-testid': 'tax-cash-bookings', headingLevel: 'h3', title: __('taxCashTitle', 'Cash bookings {year}', { year: currentYear }),
-          subtitle: __('taxCashNote', 'For information. Taxes already paid or refunded, stand-alone fees and interest charges you booked. They do not change the tax computed above.') },
-          React.createElement('ul', { className: 'ui-rows' }, keys.map(k => React.createElement('li', { key: k, 'data-tax-cash': k, className: 'ui-rows__row' },
-            React.createElement('span', { className: 'ui-muted' }, window.MaerminUtils.txTypeInfo(k, t).label),
-            React.createElement('b', { className: 'num' }, privacyMode ? '••••••' : window.MaerminI18n.money(cb[k], 'EUR'))))));
-      })(),
-      // Editable tax parameters (Task 8): rate, Soli, church tax, allowance,
-      // crypto exemption, Teilfreistellung overrides. Engine + exports read them.
-      taxJurisdiction === 'de' && window.MaerminGermanTaxView && window.MaerminGermanTaxView.SettingsPanel &&
-        React.createElement(window.MaerminGermanTaxView.SettingsPanel, {
-          theme: currentTheme, t, onChange: () => setTaxSettingsRev(r => r + 1)
-        })
+        // Freistellungsaufträge per broker (P2-6): orders vs the allowance, and
+        // the headroom left at each broker from its portfolios' income.
+        taxJurisdiction === 'de' && window.MaerminFSA && React.createElement(window.MaerminFSA.Panel, {
+          theme: currentTheme, transactions, portfolios, year: currentYear, exchangeRate, fxAt,
+          allowance: (() => { const TSm = window.MaerminTaxSettings; try { return TSm ? TSm.load().freistellungsauftrag : 1000; } catch (e) { return 1000; } })(),
+          // Orders are EUR amounts: shown in EUR whatever the display currency.
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+        }),
+        // P5-4.9: Austria - the computation under § 27a EStG and the fund inputs.
+        taxJurisdiction === 'at' && window.MaerminATTax && React.createElement(window.MaerminATTax.Panel, {
+          theme: currentTheme, report: taxReport, transactions, year: currentYear,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR'),
+          onChange: () => setTaxSettingsRev(r => r + 1)
+        }),
+        // P5-4.11: US - IRA / Roth IRA / 401(k) contributions against the IRS limits.
+        taxJurisdiction === 'us' && window.MaerminUSContrib && React.createElement(window.MaerminUSContrib.Panel, {
+          theme: currentTheme, transactions, portfolios, exchangeRate, year: currentYear, privacy: privacyMode
+        }),
+        // P5-4.10: Switzerland - the Wertschriftenverzeichnis, DA-1 and the KS 36 check.
+        taxJurisdiction === 'ch' && window.MaerminCHTax && React.createElement(window.MaerminCHTax.Panel, {
+          theme: currentTheme, report: taxReport, year: currentYear, privacy: privacyMode,
+          onChange: () => setTaxSettingsRev(r => r + 1)
+        })),
+      group('return', true,
+        // Anlage KAP / KAP-INV lines for portfolios at a broker without German
+        // withholding (P2-6).
+        taxJurisdiction === 'de' && window.MaerminAnlageKap && React.createElement(window.MaerminAnlageKap.Panel, {
+          theme: currentTheme, transactions, portfolios, year: currentYear, exchangeRate, fxAt,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR'),
+          onChange: () => setTaxSettingsRev(r => r + 1)
+        }),
+        // P5-4.7: the bank's Jahressteuerbescheinigung against MAERMIN, per line.
+        taxJurisdiction === 'de' && window.MaerminTaxCert && React.createElement(window.MaerminTaxCert.Panel, {
+          theme: currentTheme, transactions, portfolios, year: currentYear, exchangeRate, fxAt, rev: taxSettingsRev,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR'),
+          onChange: () => setTaxSettingsRev(r => r + 1)
+        }),
+        // P4-3: foreign withholding tax per country (estimate, German rules)
+        taxJurisdiction === 'de' && window.MaerminWithholding && React.createElement(window.MaerminWithholding.Panel, {
+          theme: currentTheme, year: currentYear, dividends: (taxReport && taxReport.dividends) || [],
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+        }),
+        // P5-1.3: cash bookings of the year, for information (not part of the computed tax)
+        (() => {
+          const cb = taxReport && taxReport.summary && taxReport.summary.cashBookings;
+          const keys = cb ? ['tax', 'tax_refund', 'fee', 'fee_refund', 'interest_charge'].filter(k => cb[k] > 0) : [];
+          if (!keys.length) return null;
+          return React.createElement(window.MaerminComponents.Card, { 'data-testid': 'tax-cash-bookings', headingLevel: 'h3', title: __('taxCashTitle', 'Cash bookings {year}', { year: currentYear }),
+            subtitle: __('taxCashNote', 'For information. Taxes already paid or refunded, stand-alone fees and interest charges you booked. They do not change the tax computed above.') },
+            React.createElement('ul', { className: 'ui-rows' }, keys.map(k => React.createElement('li', { key: k, 'data-tax-cash': k, className: 'ui-rows__row' },
+              React.createElement('span', { className: 'ui-muted' }, window.MaerminUtils.txTypeInfo(k, t).label),
+              React.createElement('b', { className: 'num' }, privacyMode ? '••••••' : window.MaerminI18n.money(cb[k], 'EUR'))))));
+        })(),
+        // P5-4.8: statement of assets (optionally AES-256 protected), cost
+        // roll-forward, DATEV-style bookings and the crypto source-of-funds trace.
+        window.MaerminStatements && React.createElement(window.MaerminStatements.Panel, {
+          theme: currentTheme, transactions, portfolios, prices, exchangeRate, fxAt, year: currentYear,
+          owner: taxOwner && taxOwner.name ? taxOwner.name : ''
+        })),
+      group('plan', taxJurisdiction === 'de',
+        // Tax advisor (WI-3): forward-looking crypto Freigrenze countdown +
+        // Sparerpauschbetrag headroom + loss-harvesting findings. Estimate only.
+        taxJurisdiction === 'de' && window.MaerminTaxAdvisor && window.MaerminTaxAdvisor.Panel &&
+          React.createElement(window.MaerminTaxAdvisor.Panel, {
+            transactions, prices, exchangeRate, fxAt, taxOwner, privacyMode,
+            ...(() => {
+              // Feed the advisor the three German loss pots from the SAME report
+              // the KPIs use: direct shares, funds + other capital income, and
+              // sec. 23 private sales. Funds are identified by the user's fund-
+              // type classification or the X-Ray fund heuristic.
+              const GT = window.TaxCalculationEngine && window.TaxCalculationEngine.GermanTax;
+              const fundTypes = (GT && GT.loadFundTypes) ? GT.loadFundTypes() : {};
+              const LT = window.MaerminLookThrough;
+              const isFund = (sym, name) => {
+                const S = String(sym || '').toUpperCase();
+                if (fundTypes[S] && fundTypes[S] !== 'none') return true;
+                return !!(LT && LT.isFundCandidate && LT.isFundCandidate(S, name));
+              };
+              const book = allPortfoliosPortfolio || portfolio;
+              const positions = ((book && book.stocks) || []).map((p) => {
+                const sym = p.symbol || p.name || '';
+                const px = prices[sym] || prices[String(sym).toLowerCase()] || prices[String(sym).toUpperCase()] || 0;
+                const amount = parseFloat(p.amount) || 0;
+                return { symbol: sym, category: 'stocks', isFund: isFund(sym, p.name),
+                  costBasisEUR: amount * (parseFloat(p.purchasePrice) || 0), currentValueEUR: px > 0 ? amount * px : amount * (parseFloat(p.purchasePrice) || 0) };
+              });
+              // Pots + the Sparerpauschbetrag (limit and usage) the report applied.
+              return { positions, taxData: window.MaerminTaxAdvisor.taxDataFromReport(taxReport, isFund) };
+            })(),
+            theme: currentTheme, t, formatPrice, getCurrencySymbol
+          }),
+        // P5-4.4: December plan - sell and buy back to use the rest of the
+        // Sparerpauschbetrag, checked through the same report.
+        taxJurisdiction === 'de' && window.MaerminHarvest && React.createElement(window.MaerminHarvest.Panel, {
+          theme: currentTheme, transactions, prices, exchangeRate, fxAt, portfolios, rev: taxSettingsRev,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+        }),
+        // P5-4.3: the Vorabpauschale expected for the coming January and the
+        // cash needed on the clearing account.
+        taxJurisdiction === 'de' && window.MaerminVapForecast && React.createElement(window.MaerminVapForecast.Panel, {
+          theme: currentTheme, transactions, prices, priceHistory: taxPriceHistory, exchangeRate, portfolios, rev: taxSettingsRev,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+        })),
+      group('sale', taxJurisdiction === 'de',
+        // P5-4.2: "if I sell X": lots, gain and the extra tax through the same report.
+        taxJurisdiction === 'de' && window.MaerminSellSim && React.createElement(window.MaerminSellSim.Panel, {
+          theme: currentTheme, transactions, prices, exchangeRate, fxAt, portfolios, rev: taxSettingsRev,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+        }),
+        // P5-4.5: per coin what is tax-free today and in 1-12 months.
+        taxJurisdiction === 'de' && window.MaerminCryptoCalendar && React.createElement(window.MaerminCryptoCalendar.Panel, {
+          theme: currentTheme, transactions, prices, exchangeRate, fxAt, rev: taxSettingsRev,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+        }),
+        // P5-4.6: cost basis and gains under FIFO, LIFO, HIFO and average cost.
+        taxJurisdiction === 'de' && window.MaerminCostMethods && React.createElement(window.MaerminCostMethods.Panel, {
+          theme: currentTheme, transactions, prices, exchangeRate, fxAt, year: currentYear, portfolios, rev: taxSettingsRev,
+          formatMoney: (v) => privacyMode ? '••••••' : window.MaerminI18n.money(v, 'EUR')
+        })),
+      group('settings', taxJurisdiction === 'de',
+        // Editable tax parameters (Task 8): rate, Soli, church tax, allowance,
+        // crypto exemption, Teilfreistellung overrides. Engine + exports read them.
+        taxJurisdiction === 'de' && window.MaerminGermanTaxView && window.MaerminGermanTaxView.SettingsPanel &&
+          React.createElement(window.MaerminGermanTaxView.SettingsPanel, {
+            theme: currentTheme, t, onChange: () => setTaxSettingsRev(r => r + 1)
+          }))
     );
   };
 
