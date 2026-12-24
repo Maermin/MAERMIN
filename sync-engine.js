@@ -695,6 +695,7 @@
       // Not on disk yet (or another destination was set up): the next sync
       // merges again instead of taking old data for an edit.
       if (ok && _transport === w.transport) {
+        _answer = null;
         saveBase(keyHashes(w.target));
         var st = loadState();
         delete st.restore;
@@ -757,6 +758,51 @@
     }
     out[TX_META_KEY] = JSON.stringify(meta);
     return out;
+  }
+
+  // ---- a copy that went back in time ----------------------------------
+  // The revision only grows. A copy with a lower one than this device's last
+  // sync - or the same one with other bookings - is an earlier version that a
+  // sync folder brought back, or a new destination filled by a device that was
+  // behind. Taken over as usual it would remove newer bookings, so the sync
+  // stops with 'older-copy' and the user decides (resolveOlder).
+  // Not noticed: an earlier copy that other devices have since brought past
+  // this device's revision.
+  function isOlder(state, remote, remoteData) {
+    if (!state.rev || typeof remote.rev !== 'number') return false;
+    if (remote.rev < state.rev) return true;
+    var base = remote.rev === state.rev ? loadBase() : null;
+    return !!(base && base.transactions !== undefined && contentHash(String(remoteData.transactions)) !== base.transactions);
+  }
+  // What taking the copy over would cost here, or null when nothing: bookings it
+  // lacks or has in another version, deleted ones that would come back, and
+  // other data the user filled in. A copy already brought up to date by another
+  // device costs nothing, although its revision is lower.
+  function olderCost(data, remoteData) {
+    var byId = function (str) { var m = {}; withIds(parseArray(str) || []).forEach(function (tx) { if (tx && tx.id != null) m[String(tx.id)] = JSON.stringify(tx); }); return m; };
+    var mine = byId(data.transactions), theirs = byId(remoteData.transactions);
+    var kept = byId(unionTransactions(data.transactions, remoteData.transactions, data[TX_META_KEY], remoteData[TX_META_KEY]).str);
+    var gone = parseTxMeta(data[TX_META_KEY]).deleted;
+    var ids = Object.keys(kept);
+    var cost = {
+      missing: ids.filter(function (id) { return theirs[id] === undefined; }).length,
+      changed: ids.filter(function (id) { return theirs[id] !== undefined && mine[id] !== undefined && theirs[id] !== kept[id]; }).length,
+      back: Object.keys(theirs).filter(function (id) { return kept[id] === undefined && gone[id] !== undefined; }).length,
+      what: Object.keys(data).filter(function (k) { return conflictName(k) && remoteData[k] !== undefined && remoteData[k] !== data[k]; })
+    };
+    return cost.missing || cost.changed || cost.back || cost.what.length ? cost : null;
+  }
+  // The names of the other data in `what`, for the dialog.
+  function olderNames(what) {
+    return (what || []).map(conflictName).filter(function (n, i, all) { return n && all.indexOf(n) === i; }).join(', ');
+  }
+  var _answer = null; // { mode, hash } - counts only for the copy the user was asked about
+  // mode 'combine': this device's data stays, bookings only the copy has are
+  // added, the result is uploaded. 'copy': this device takes the older copy.
+  function resolveOlder(mode) {
+    var older = (loadState().lastError || {}).older;
+    if (older && (mode === 'combine' || mode === 'copy')) _answer = { mode: mode, hash: older.hash };
+    return sync();
   }
 
   // Full sync: pull remote → merge with local → push merged → store it here.
@@ -833,15 +879,26 @@
       };
       var restore = state.restore;
       if (sameData(local.data, remoteData)) return end(remoteSnap, remote.rev, { unchanged: true });
+      var cost = !restore && isOlder(state, remote, remoteData) ? olderCost(local.data, remoteData) : null, combine = false;
+      if (cost) {
+        cost.hash = snapshotHash(remoteSnap);
+        if (!_answer || _answer.hash !== cost.hash) {
+          var old = new Error(__('soError', 'The copy at the sync destination is older than the last sync on this device. Nothing was changed; decide what should happen.'));
+          old.code = 'older-copy'; old.older = cost;
+          throw old;
+        }
+        if (_answer.mode === 'copy') return end(remoteSnap, remote.rev, { pulled: true });
+        combine = true;
+      }
       // No local edits since the last sync: take the remote state as-is
       // (propagates edits AND deletions made on other devices).
-      if (!restore && state.lastHash && snapshotHash(local) === state.lastHash) return end(remoteSnap, remote.rev, { pulled: true });
+      if (!restore && !combine && state.lastHash && snapshotHash(local) === state.lastHash) return end(remoteSnap, remote.rev, { pulled: true });
       // The local side was read just now, so it counts as the newer one - also
       // on a device whose clock is behind.
       local.updatedAt = Math.max(local.updatedAt, (remoteSnap.updatedAt || 0) + 1);
       var m = restore
         ? { merged: { v: 1, updatedAt: local.updatedAt, device: deviceId(), data: restoredData(local.data, remoteData, restore) }, conflicts: [] }
-        : mergeSnapshots(local, remoteSnap, loadBase());
+        : mergeSnapshots(local, remoteSnap, combine ? null : loadBase()); // no base: this device's version of everything else stays
       // The other device has all of it already. H-2: an account created before
       // write-auth (protected === false; an older Worker does not say) is
       // claimed with a write all the same.
@@ -881,6 +938,7 @@
     if (e) {
       st.lastError = { message: String((e && e.message) || e || 'error').slice(0, 200), at: Date.now() };
       if (e.code) st.lastError.code = String(e.code);
+      if (e.older) st.lastError.older = e.older;
     }
     else if (!st.lastError) return;
     else delete st.lastError;
@@ -989,6 +1047,7 @@
     syncOnStart: syncOnStart, scheduleSync: scheduleSync, statusOf: statusOf,
     // storing a result while the app is in use
     setApplyGate: setApplyGate, prepareRestore: prepareRestore, pause: pause, applyWaiting: applyWaiting, whenApplied: whenApplied, dropWaiting: dropWaiting,
+    resolveOlder: resolveOlder, olderNames: olderNames,
     lostChanges: lostChanges, conflictText: conflictText,
     // pure core (tested)
     applySnapshot: applySnapshot, syncableKey: syncableKey, lastDropped: function () { return _lastDropped.slice(); },

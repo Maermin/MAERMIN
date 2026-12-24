@@ -1232,6 +1232,7 @@ function InvestmentTracker() {
   const [rotateBusy, setRotateBusy] = useState(false);
   const [recoverySaved, setRecoverySaved] = useState(false); // "I saved it" ticked in the code dialog
   // Security & Sync settings card
+  const showSyncOlder = window.MaerminStore.useStore(window.MaerminUI.overlays, s => !!s.syncOlder);
   const showSecurity = window.MaerminStore.useStore(window.MaerminUI.overlays, s => !!s.security);
   const setShowSecurity = (v) => { const n = typeof v === 'function' ? v(showSecurity) : v; n ? window.MaerminUI.openOverlay('security') : window.MaerminUI.closeOverlay('security'); };
   const [syncBusy, setSyncBusy] = useState(false);
@@ -4676,7 +4677,7 @@ function InvestmentTracker() {
     };
     const enableAtRest = () => { if (window.MaerminStorage && window.MaerminStorage.enableAtRest) window.MaerminStorage.enableAtRest().then(() => { addToast(__('atRestOn', 'Data encrypted at rest ✓'), 'success'); bump(); }, () => addToast(__('atRestFailed', 'Could not enable at-rest encryption'), 'error')); };
     const setLock = (min) => { if (A && A.setAutoLock) { A.setAutoLock(min * 60000); addToast(__('autoLockSet', 'Auto-lock set to {n} min', { n: min }), 'success'); bump(); } };
-    const runSync = () => { if (!S || !S.sync) return; setSyncBusy(true); S.sync().then((r) => { setSyncBusy(false); addToast(r && r.waiting ? __('syncWaiting', 'Uploaded. Changes from the other device appear as soon as you close the open form.') : r && r.unchanged ? __('syncUpToDate', 'Already up to date') : __('syncDone', 'Synced ✓'), 'success'); bump(); }, (e) => { setSyncBusy(false); addToast(__('syncFailedMsg', 'Sync failed: {msg}', { msg: (e && e.message) || (t.error || 'Error') }), 'error'); bump(); }); };
+    const runSync = () => { if (!S || !S.sync) return; setSyncBusy(true); S.sync().then((r) => { setSyncBusy(false); addToast(r && r.waiting ? __('syncWaiting', 'Uploaded. Changes from the other device appear as soon as you close the open form.') : r && r.unchanged ? __('syncUpToDate', 'Already up to date') : __('syncDone', 'Synced ✓'), 'success'); bump(); }, (e) => { setSyncBusy(false); bump(); if (e && e.code === 'older-copy') { window.MaerminUI.openOverlay('syncOlder'); return; } addToast(__('syncFailedMsg', 'Sync failed: {msg}', { msg: (e && e.message) || (t.error || 'Error') }), 'error'); bump(); }); };
     const doEnableSync = () => { if (!workerUrl) { addToast(__('syncNeedWorker', 'Add a Worker URL in API Settings first'), 'error'); return; } if (!S) return; S.configure({ provider: 'worker', endpoint: workerUrl }); if (S.enableAutoSync) S.enableAutoSync(); runSync(); };
     const syncOn = !!((S && S.isConfigured && S.isConfigured()) || (syncCfg && syncCfg.provider));
     // P5-5.6: connect a destination, stop syncing, allow a stored file again
@@ -4728,6 +4729,7 @@ function InvestmentTracker() {
         // P5-5.6: the destination - your Worker, a local file or a WebDAV folder
         syncOn && TRs ? row(__('stDest', 'Destination'), React.createElement('span', { 'data-testid': 'sync-dest-name', className: 'ui-sec-dest' }, TRs.describe(syncCfg))) : null,
         React.createElement('div', { className: 'ui-actions' },
+          syncOn && window.MaerminSyncOlder && window.MaerminSyncOlder.pending() ? smallBtn(__('soDecide', 'Decide…'), () => window.MaerminUI.openOverlay('syncOlder'), syncBusy) : null,
           syncOn ? smallBtn(syncBusy ? __('syncing', 'Syncing…') : __('syncNow', 'Sync now'), runSync, syncBusy) : null,
           syncOn && TRs && syncCfg && syncCfg.provider === 'file' && !(S && S.isConfigured()) ? smallBtn(__('stReconnect', 'Allow file access'), reconnectFile, syncBusy) : null,
           syncOn && TRs ? smallBtn(__('stStop', 'Stop syncing here'), stopSync, syncBusy) : null,
@@ -5129,6 +5131,8 @@ function InvestmentTracker() {
     renderOnboardingWizard(),
     renderRecoveryKitModal(),
     renderSecurityModal(),
+    showSyncOlder && window.MaerminSyncOlder && React.createElement(window.MaerminSyncOlder.Dialog, {
+      addToast, onClose: () => { window.MaerminUI.closeOverlay('syncOlder'); setSecurityRev(r => r + 1); } }),
     restoreDlg && window.MaerminRestoreDialog && React.createElement(window.MaerminRestoreDialog.Dialog, {
       obj: restoreDlg.obj, transactions, onClose: () => setRestoreDlg(null), onRestore: __maerminRestore }),
 
@@ -5186,6 +5190,15 @@ function __maerminSyncConflicts(list) {
   if (document.visibilityState !== 'hidden') { show(); return; }
   const later = () => { if (document.visibilityState === 'hidden') return; document.removeEventListener('visibilitychange', later); show(); };
   document.addEventListener('visibilitychange', later);
+}
+// The synced copy went back in time: ask once per copy, and not on top of
+// another dialog - the next background sync tries again.
+let __maerminOlderAsked = null;
+function __maerminOlderCopy(error) {
+  const U = window.MaerminUI, hash = error && error.code === 'older-copy' && error.older ? error.older.hash : null;
+  if (!hash || hash === __maerminOlderAsked || !U || U.topOverlay()) return;
+  __maerminOlderAsked = hash;
+  U.openOverlay('syncOlder');
 }
 function __maerminUnmount() {
   if (!__maerminMounted) return;
@@ -5249,6 +5262,7 @@ function __maerminBindLifecycle() {
         else if (ev.type === 'applied') { if (__maerminMounted && ev.changed) ReactDOM.flushSync(__maerminRender); }
         else if (ev.type === 'done') __maerminSyncConflicts(ev.result && ev.result.conflicts);
         else if (ev.type === 'conflicts') __maerminSyncConflicts(ev.conflicts);
+        else if (ev.type === 'error') __maerminOlderCopy(ev.error);
       });
       if (window.MaerminSync.setApplyGate && window.MaerminUI && window.MaerminUI.createFormWatch) {
         const forms = window.MaerminUI.createFormWatch();

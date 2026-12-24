@@ -132,8 +132,46 @@ async function editOnB(b) {
 }
 
 try {
+  console.log('the synced copy goes back to an earlier version:');
+  let p = await pair({ transactions: [T(1), T(2)], maermin_portfolios: [{ id: 'default', name: 'Main' }] });
+  const early = { rev: p.worker.rev, blob: p.worker.blob };
+  await book(p.a, T(3)); await wait(200); await sync(p.a);
+  await book(p.a, T(4)); await wait(200); await sync(p.a);
+  await sync(p.b); await wait(300);
+  Object.assign(p.worker, early);
+  await unlock(p.a); // the app is opened again
+  const older = p.a.getByTestId('sync-older');
+  await older.waitFor({ timeout: 15000 }).catch(() => {});
+  ok('the app asks instead of dropping the newer bookings', (await older.count()) === 1 && (await rows(p.a)) === '1,2,3,4' && p.worker.rev === early.rev, await rows(p.a));
+  ok('it says what the copy lacks', /2 bookings are missing/.test(await older.innerText().catch(() => '')), await older.innerText().catch(() => ''));
+  if (process.env.SHOTS) {
+    await p.a.screenshot({ path: join(process.env.SHOTS, 'older-desktop.png') });
+    await p.a.setViewportSize({ width: 390, height: 844 }); await wait(400);
+    await p.a.screenshot({ path: join(process.env.SHOTS, 'older-phone.png') });
+    await p.a.setViewportSize({ width: 1300, height: 860 });
+  }
+  await p.a.getByRole('button', { name: 'Decide later' }).click();
+  await book(p.a, T(5)); await wait(200);
+  await sync(p.a).catch(() => {}); await wait(300);
+  ok('"Decide later" keeps everything and does not ask again on its own', (await older.count()) === 0 && (await rows(p.a)) === '1,2,3,4,5' && p.worker.rev === early.rev, await rows(p.a));
+  await p.a.evaluate(() => window.MaerminUI.openOverlay('security'));
+  await p.a.getByRole('button', { name: 'Decide…' }).click();
+  await p.a.getByTestId('sync-older-go').click();
+  await p.a.getByText('Kept and uploaded').first().waitFor({ timeout: 10000 }).catch(() => {});
+  ok('kept from Security & sync: nothing is lost and the copy is up to date', (await rows(p.a)) === '1,2,3,4,5' && p.worker.rev > early.rev, [await rows(p.a), p.worker.rev]);
+  await sync(p.b).catch(() => {}); await wait(400);
+  ok('the other device gets it without a question', (await rows(p.b)) === '1,2,3,4,5' && (await p.b.getByTestId('sync-older').count()) === 0, await rows(p.b));
+  Object.assign(p.worker, early);
+  await unlock(p.a); await older.waitFor({ timeout: 15000 }).catch(() => {});
+  await p.a.locator('input[name=older-mode][value=copy]').check();
+  await p.a.getByTestId('sync-older-go').click();
+  await p.a.getByText('This device now has the older copy').first().waitFor({ timeout: 10000 }).catch(() => {});
+  ok('"Use the older copy" takes it over', (await rows(p.a)) === '1,2', await rows(p.a));
+  ok('no page errors with an older copy', p.a.errors.length === 0 && p.b.errors.length === 0, p.a.errors.concat(p.b.errors));
+  await p.done();
+
   console.log('a form is open while the other device\'s changes arrive:');
-  let p = await pair({ transactions: [T(1), T(2), T(3)] });
+  p = await pair({ transactions: [T(1), T(2), T(3)] });
   await p.a.bringToFront();
   await book(p.a, T(4));
   await editOnB(p.b);
