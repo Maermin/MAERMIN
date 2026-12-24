@@ -110,7 +110,7 @@
   function focusables(node) {
     return Array.prototype.filter.call(node.querySelectorAll(FOCUSABLE), visible);
   }
-  function focusEl(el) { try { if (el && el.focus) { el.focus(); return true; } } catch (e) {} return false; }
+  function focusEl(el, opts) { try { if (el && el.focus) { el.focus(opts); return true; } } catch (e) {} return false; }
   function panelOf(node) { return node.querySelector('[role="dialog"]') || node; }
   function focusPanel(node) { var p = panelOf(node); p.setAttribute('tabindex', '-1'); return focusEl(p); }
 
@@ -189,17 +189,17 @@
         document.removeEventListener('keydown', onKey, true);
         popOverlay(token);
         // Focus back: the opener; else the dialog underneath; else what the
-        // caller names; else <main>.
+        // caller names; else <main>. The opener and <main> without scrolling:
+        // <main> starts below the header, so the browser would scroll there
+        // smoothly and carry a jump made meanwhile past its target.
+        var still = { preventScroll: true };
         var o = opener.current;
-        if (o && o !== document.body && o.isConnected && visible(o) && focusEl(o)) return;
+        if (o && o !== document.body && o.isConnected && visible(o) && focusEl(o, still)) return;
         var below = topOverlay();
         if (below && below.node && below.node.isConnected && focusPanel(below.node)) return;
         var alt = live.current.restoreFocus ? live.current.restoreFocus() : null;
         if (alt && alt.isConnected && visible(alt) && focusEl(alt)) return;
-        // <main> starts below the header: without preventScroll the browser would
-        // scroll there smoothly and carry a jump made meanwhile past its target.
-        var main = document.getElementById('main');
-        if (main) main.focus({ preventScroll: true });
+        focusEl(document.getElementById('main'), still);
       };
     }, []);
 
