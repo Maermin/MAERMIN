@@ -1980,6 +1980,31 @@ html[data-theme="contrast"] .ui-map__tile { border: 1px solid var(--border-stron
 .ui-first-steps__item.is-done .ui-first-steps__label { color: var(--text-dim); }
 .ui-first-steps__label { flex: 1 1 12em; min-width: 0; }
 
+/* Tax year in steps (tax-steps.js) and the contents list of the tax report */
+.ui-tax-steps { margin: 0 var(--space-7); }
+.ui-tax-steps__list { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
+.ui-tax-steps__item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.ui-tax-steps__item:last-child { border-bottom: 0; }
+.ui-tax-steps__text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.45; }
+.ui-tax-steps__text > b { font-weight: 600; color: var(--text); }
+.ui-tax-steps__text > span { color: var(--text-dim); font-size: var(--type-caption); }
+.ui-tax-steps__item .ui-badge { flex: none; }
+.ui-tax-steps .ui-note { margin: 0; }
+.ui-tax-toc { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ui-tax-checks { display: flex; flex-direction: column; gap: var(--space-3); }
+.ui-tax-checks:empty { display: none; }
+.ui-tax-group .ui-section-title { margin-top: var(--space-5); }
+/* opened by a jump: clear of the sticky top bar, no ring around a whole section */
+.ui-tax-report [tabindex="-1"] { scroll-margin-top: 84px; outline: none; }
+@media (max-width: 767px) {
+  .ui-tax-steps { margin: 0 var(--space-4); }
+  /* one line per settled step; only an open one keeps its button, on a second line */
+  .ui-tax-steps__item:not(.is-open) .ui-btn { display: none; }
+  .ui-tax-steps__item.is-open { flex-wrap: wrap; }
+  .ui-tax-steps__item.is-open .ui-tax-steps__text { flex: 1 1 100%; }
+  .ui-tax-steps__item.is-open .ui-btn { margin-left: auto; }
+}
+
 /* R3.5 Dividends: the year as the answer, then sections and actions */
 .ui-div-tools { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .ui-div-tools__spacer { flex: 1; }

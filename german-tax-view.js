@@ -378,7 +378,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         e('b', { className: ['num', tone ? 'tone-' + tone : ''].join(' ').trim() }, value));
     }
 
-    return e(UIC.Card, { className: 'ui-gt', headingLevel: 'h3', title: (t.germanFundTaxTitle || 'German fund taxation') + ' ' + year,
+    return e(UIC.Card, { 'data-testid': 'gt-panel', className: 'ui-gt', headingLevel: 'h3', title: (t.germanFundTaxTitle || 'German fund taxation') + ' ' + year,
       subtitle: __('gtWorksheet', 'Worksheet for value year {y}. The Vorabpauschale is deemed received on the first working day of {next} (sec. 18 (3) InvStG), so a saved amount counts in the {next} tax computation.', { y: year, next: year + 1 }),
       action: e('div', { className: 'ui-gt-params' },
         e('label', { className: 'ui-gt-param' }, e('span', null, __('gtBasiszins', 'Basiszins {y}', { y: year })),

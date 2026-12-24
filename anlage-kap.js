@@ -108,7 +108,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var money = props.formatMoney || function (v) { return window.MaerminI18n.money(v, 'EUR'); };
     var s0 = useState(loadForeign); var ids = s0[0], setIds = s0[1];
     var txs = props.transactions || [];
-    function toggle(pid) { var next = ids.indexOf(pid) > -1 ? ids.filter(function (x) { return x !== pid; }) : ids.concat([pid]); saveForeign(next); setIds(next); }
+    function toggle(pid) { var next = ids.indexOf(pid) > -1 ? ids.filter(function (x) { return x !== pid; }) : ids.concat([pid]); saveForeign(next); setIds(next); if (props.onChange) props.onChange(); }
 
     var rows = useMemo(function () {
       if (!ids.length || !window.MaerminTaxReport) return [];
