@@ -44,7 +44,7 @@ import { handlePush, runPushCron } from './push.js';
 // Bump on every change to this file that the app relies on, and set
 // EXPECTED_WORKER_VERSION in onboarding.js to the same value (test/worker-version
 // enforces both). Format YYYY.M.N; compared numerically per part.
-export const WORKER_VERSION = '2026.10.16';
+export const WORKER_VERSION = '2026.10.17';
 export const WORKER_ACTIONS = ['yf', 'yfsearch', 'screener', 'fundholdings', 'fundamentals', 'earnings', 'profile',
   'news', 'skinprices', 'steaminv', 'cg', 'hicp', 'sync', 'share', 'mcp', 'brokerproxy', 'fints', 'fintsbanks', 'wallet', 'push', 'research', 'version'];
 // P5-3.1: the routes a shared price Worker (PRICE_ONLY=1) serves - market data only
@@ -273,11 +273,13 @@ async function handle(request, env, ctx) {
         const agg = env.SYNC_DO
           ? await (await env.SYNC_DO.get(env.SYNC_DO.idFromName('share')).fetch('https://share.internal/share', { method: 'POST', body: JSON.stringify({ op: 'aggregate' }) })).json()
           : ((await env.SYNC.get('share:aggregate', { type: 'json' })) || { count: 0, sums: {} });
+        // The average of one snapshot is that snapshot: none below the minimum,
+        // and whole percents, so two answers do not give away the one in between.
         const avg = {};
-        if (agg.count > 0) {
-          for (const [cls, sum] of Object.entries(agg.sums)) avg[cls] = Math.round((sum / agg.count) * 10) / 10;
+        if (agg.count >= SHARE_AVG_MIN) {
+          for (const [cls, sum] of Object.entries(agg.sums)) avg[cls] = Math.round(sum / agg.count);
         }
-        return res(JSON.stringify({ count: agg.count, avgAssetClasses: avg }), 200, request);
+        return res(JSON.stringify({ count: agg.count, min: SHARE_AVG_MIN, avgAssetClasses: avg }), 200, request);
       }
 
       return res(JSON.stringify({ error: 'unknown share op' }), 400, request);
@@ -1675,6 +1677,7 @@ function isRateLimited(request, bucket, max) {
 // 'share', so they hold across isolates and update atomically. Without it the
 // same rules apply per isolate (best effort).
 const PUBLISH_LIMIT = { windowMs: 3600000, max: 10, maxClients: 5000 };
+const SHARE_AVG_MIN = 10; // contributions before the benchmark shows an average
 const SHARE_DAILY_MAX_DEFAULT = 300; // publishes per UTC day (each costs one KV write)
 export function shareClientKey(request) {
   const ip = String(request.headers.get('CF-Connecting-IP') || 'anon');

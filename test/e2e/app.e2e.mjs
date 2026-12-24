@@ -1219,6 +1219,37 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // the anonymous benchmark shows an average from 10 snapshots on, also when
+  // an older Worker still sends one for fewer
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(base + '/index.html?demo');
+    await page.waitForFunction(() => window.MaerminShare && window.ReactDOM && window.MaerminComponents, null, { timeout: 30000 });
+    const shown = await page.evaluate(async () => {
+      const real = window.fetch, out = {};
+      const host = document.createElement('div'); document.body.appendChild(host);
+      const root = window.ReactDOM.createRoot(host);
+      const portfolio = { stocks: [{ symbol: 'AAPL', amount: 1, purchasePrice: 100 }], crypto: [], skins: [], commodities: [] };
+      root.render(window.React.createElement(window.MaerminShare.View, { workerUrl: 'https://w.example', portfolio, prices: { AAPL: 100 }, transactions: [], priceHistory: {} }));
+      await new Promise((r) => setTimeout(r, 300));
+      const button = [...host.querySelectorAll('button')].find((b) => /Compare vs all/.test(b.innerText));
+      for (const count of [1, 9, 10]) {
+        window.fetch = async () => new Response(JSON.stringify({ count, avgAssetClasses: { stocks: 77 } }), { status: 200 });
+        button.click(); await new Promise((r) => setTimeout(r, 300));
+        out[count] = host.innerText;
+      }
+      window.fetch = real; root.unmount(); host.remove();
+      return out;
+    });
+    ok('benchmark: 1 or 9 snapshots show no average, but how many are missing', [1, 9].every((n) => !/77/.test(shown[n]) && shown[n].includes(n + ' of 10')), JSON.stringify([shown[1].slice(-700)]));
+    ok('benchmark: 10 snapshots show it', /77/.test(shown[10]) && !/Too few/.test(shown[10]), shown[10].slice(-500));
+    ok('benchmark: no page errors', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // P4-9: the demo works without a Worker (sample daily closes in memory)
   {
     const context = await browser.newContext({ serviceWorkers: 'block' });

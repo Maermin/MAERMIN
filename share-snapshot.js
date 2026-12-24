@@ -18,8 +18,8 @@
 //
 // Sharing is OPT-IN per click, the exact payload is previewed before publish,
 // and the Worker stores it under a random id with a 90-day TTL. The anonymous
-// benchmark compares against a running count+sum aggregate - individual
-// snapshots are never exposed through it. Old Workers (400/404) degrade with
+// benchmark compares against a running count+sum aggregate; its average is shown
+// from AVG_MIN contributions on, since the average of one is that snapshot. Old Workers (400/404) degrade with
 // the usual upgrade note. All weights come from the existing engines
 // (MaerminMetrics, MaerminEquityMeta, PortfolioHealth) - no parallel math.
 // ============================================================================
@@ -29,6 +29,7 @@
 function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI18n ? window.MaerminI18n : require('./i18n.js')).t(k, f, v); }
   function I18N() { return (typeof window !== 'undefined' && window.MaerminI18n) || require('./i18n.js'); }
 
+  var AVG_MIN = 10; // SHARE_AVG_MIN in cf-worker/worker.js
   var CLASSES = ['crypto', 'stocks', 'skins', 'commodities'];
 
   function num(x) {
@@ -329,10 +330,12 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
       e(UIC.Card, { title: __('shBenchmark', 'Anonymous benchmark'), headingLevel: 'h3',
         action: e(UIC.Button, { size: 'sm', onClick: loadAggregate, disabled: !workerBase }, __('shCompareAll', 'Compare vs all shared snapshots')) },
         agg && agg.error ? err(agg.error) : null,
-        agg && !agg.error ? (agg.count > 0 && snapshot
+        // an older Worker sends the average of fewer snapshots: not shown either
+        agg && !agg.error && agg.count > 0 && agg.count < AVG_MIN ? e('p', { className: 'ui-muted', 'data-testid': 'sh-avg-few' }, __('shAvgFew', 'Too few shared snapshots for an average: {n} of {min}.', { n: agg.count, min: AVG_MIN })) : null,
+        agg && !agg.error && !(agg.count > 0 && agg.count < AVG_MIN) ? (agg.count > 0 && snapshot
           ? e('div', null,
               compareTable(snapshot, agg.avgAssetClasses, __('shAvgOf', 'Avg of {n}', { n: agg.count })),
-              e('p', { className: 'ui-note' }, __('shAvgNote', 'Average asset-class weights across {n} shared {n:snapshot|snapshots}. Individual snapshots are never exposed.', { n: agg.count })))
+              e('p', { className: 'ui-note' }, __('shAvgNote', 'Average asset-class weights across {n} shared {n:snapshot|snapshots}, shown from {min} on. They can come from few people, on your own Worker also only from you. An expired link does not change the average.', { n: agg.count, min: AVG_MIN })))
           : e('p', { className: 'ui-muted' }, __('shNoAgg', 'No shared snapshots in the aggregate yet.'))) : null),
 
       e('p', { className: 'ui-note' },
