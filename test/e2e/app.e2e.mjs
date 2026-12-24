@@ -4137,7 +4137,12 @@ async function runBuild(browser, label, dir) {
       r.cutPhone = await cut();
       await openView(page, 'transactions');
       await page.locator('.ui-plist__meta').first().waitFor({ timeout: 10000 });
-      r.meta = await page.locator('.ui-plist__meta > span:nth-child(n+2)').evaluateAll((els) => els.filter((e) => /^\s*·/.test(e.textContent)).length);
+      // where the separators are drawn: none at the start of a line
+      r.meta = await page.locator('.ui-plist__meta').evaluateAll((els) => els.filter((m) => [...m.children].some((s) => [...s.childNodes].some((n) => {
+        if (n.nodeType !== 3 || !/^\s*·\s*$/.test(n.data)) return false;
+        const g = document.createRange(); const at = n.data.indexOf('·'); g.setStart(n, at); g.setEnd(n, at + 1);
+        return g.getBoundingClientRect().left < m.getBoundingClientRect().left + 4;
+      }))).length);
       await shot('tx');
       // a vault of its own: a holding without a quote is valued at cost, so its gain is zero
       own = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
