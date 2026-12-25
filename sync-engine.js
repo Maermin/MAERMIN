@@ -18,6 +18,9 @@
 // timestamp) and re-push. A conflict report is
 // surfaced for the UI.
 //
+// The settings that decide what the figures say (SETTINGS) travel along in a
+// part of their own; copies without it (older versions) leave them alone.
+//
 // Local data is written once, after the upload, in one step: the result is
 // merged with what is stored at that moment (rebase), only keys that differ are
 // written, and the 'applied' event lets the app read the new data before
@@ -144,7 +147,33 @@
   // everything else is never taken from a remote snapshot.
   function syncableKey(k) {
     if (LOCAL_ONLY_KEYS.indexOf(k) !== -1) return false;
+    if (isSetting(k)) return true;
     return (Storage && typeof Storage.isSensitive === 'function') ? Storage.isSensitive(k) : true;
+  }
+  // Settings that decide what the figures say. They are plaintext on the device
+  // and travel in a part of the snapshot of their own (`settings`), so an app
+  // version that does not know it reads and writes `data` as always. Inside this
+  // module they sit among the other keys; '' is a setting that was never made or
+  // was reset. The value is what the app takes for ''.
+  // Not here: how the app looks (theme, language, layout ...) and hidden amounts
+  // are a choice per device, and so is the consent to the shared price service.
+  var SETTINGS = { taxJurisdiction: 'de', maermin_tax_settings: '', maermin_basiszins_overrides: '', maermin_kap_foreign: '',
+    maermin_div_autobook: '', maermin_risk_monitor: '', maermin_datev_accounts: '', maermin_gross_net: '', maermin_hicp_geo: '' };
+  function isSetting(k) { return Object.prototype.hasOwnProperty.call(SETTINGS, k); }
+  // The value stored here, as it is in a snapshot.
+  function stored(k) { var v = lsGet(k); return isSetting(k) ? v || SETTINGS[k] : v; }
+  function toWire(snapshot) {
+    var out = Object.assign({}, snapshot, { data: {}, settings: {} }), data = snapshot.data || {};
+    Object.keys(data).forEach(function (k) { out[isSetting(k) ? 'settings' : 'data'][k] = data[k]; });
+    return out;
+  }
+  function fromWire(snapshot) {
+    var part = snapshot && snapshot.settings;
+    if (!part || typeof part !== 'object') return snapshot; // written by an older version
+    var out = Object.assign({}, snapshot, { data: Object.assign({}, snapshot.data) });
+    delete out.settings;
+    Object.keys(SETTINGS).forEach(function (k) { if (typeof part[k] === 'string') out.data[k] = part[k] || SETTINGS[k]; });
+    return out;
   }
   function loadBase() {
     try { var b = JSON.parse(lsGet(BASE_KEY) || 'null'); return (b && typeof b === 'object') ? b : null; } catch (e) { return null; }
@@ -185,10 +214,12 @@
     if (!state || !state.lastHash) return false;
     localSnap = localSnap || buildSnapshot();
     var data = localSnap.data || {};
-    var legacy = {};
+    var legacy = {}, plain = {};
+    Object.keys(data).forEach(function (k) { if (!isSetting(k)) plain[k] = data[k]; }); // before settings were synced
     Object.keys(data).forEach(function (k) { if (LEGACY_SYNC_KEYS.indexOf(k) > -1) legacy[k] = data[k]; });
     var keys = null;
     if (contentHash(JSON.stringify(data)) === state.lastHash) keys = Object.keys(data);
+    else if (contentHash(JSON.stringify(plain)) === state.lastHash) keys = Object.keys(plain);
     else if (contentHash(JSON.stringify(legacy)) === state.lastHash) keys = Object.keys(legacy);
     if (!keys) return false;
     var all = keyHashes(localSnap), base = {};
@@ -207,6 +238,8 @@
     LOCAL_ONLY_KEYS.forEach(function (k) {
       if (data && data[k] !== undefined) { data = Object.assign({}, data); delete data[k]; }
     });
+    data = Object.assign({}, data);
+    Object.keys(SETTINGS).forEach(function (k) { data[k] = stored(k); });
     return { v: 1, updatedAt: Date.now(), device: deviceId(), data: data };
   }
   function snapshotHash(snapshot) {
@@ -214,7 +247,7 @@
   }
   function encryptSnapshot(snapshot) {
     if (!Vault || !Vault.isUnlocked()) return Promise.reject(new Error('locked'));
-    return Vault.encryptJSON(snapshot);
+    return Vault.encryptJSON(snapshot.rotated ? snapshot : toWire(snapshot));
   }
   function decryptBlob(blob) {
     return Vault.decryptJSON(blob).then(function (snap) {
@@ -224,7 +257,7 @@
         e.code = 'sync-rotated';
         throw e;
       }
-      return snap;
+      return fromWire(snap);
     });
   }
 
@@ -440,7 +473,18 @@
       if (rv === undefined) { mergedData[k] = lv; return; }
       if (lv === rv) { mergedData[k] = lv; return; }
 
-      if (k === TX_META_KEY) {
+      if (isSetting(k) && base && !Object.keys(base).length) {
+        // another destination: this device's settings were synced before
+        mergedData[k] = lv;
+        conflicts.push({ key: k, resolution: 'local', conflict: true });
+      } else if (isSetting(k) && !(base && base[k] !== undefined)) {
+        // Never synced from here. The copy counts, so the device whose setting
+        // changes is the one that says so; a value the app sets by itself gives
+        // way to one that was chosen. A new device has nothing to report.
+        var mine = rv === SETTINGS[k];
+        mergedData[k] = mine ? lv : rv;
+        conflicts.push({ key: k, resolution: mine ? 'local' : 'remote', conflict: !!base && lv !== '' && rv !== '' });
+      } else if (k === TX_META_KEY) {
         mergedData[k] = JSON.stringify(mergeTxMeta(lv, rv));
       } else if (k === 'transactions') {
         var u = unionTransactions(lv, rv, localData[TX_META_KEY], remoteData[TX_META_KEY]);
@@ -476,7 +520,8 @@
     var dropped = [], wrote = false, shown = false;
     Object.keys(data).forEach(function (k) {
       if (!syncableKey(k)) { dropped.push(k); return; }
-      if (lsGet(k) === String(data[k])) return;
+      if (stored(k) === String(data[k])) return;
+      if (isSetting(k) && !data[k]) { try { localStorage.removeItem(k); } catch (e) {} wrote = shown = true; return; }
       // the synced copy replaces a record that cannot be read here
       if (Storage && Storage.releaseDamaged) Storage.releaseDamaged(k);
       lsSet(k, data[k]);
@@ -539,8 +584,11 @@
       case 'maermin_corporate_actions': case 'maermin_corporate_events': return __('scCorporate', 'Corporate actions');
       case 'maermin_fund_types': case 'maermin_vap_records': case 'maermin_kirchensteuer': case 'maermin_tax_overrides':
       case 'maermin_loss_carry': case 'maermin_tax_certs': case 'maermin_at_funds': case 'maermin_ch_settings':
-      case 'maermin_us_retirement': case 'maermin_fsa': case 'maermin_tax_owner': return __('scTax', 'Tax details');
+      case 'maermin_us_retirement': case 'maermin_fsa': case 'maermin_tax_owner':
+      case 'taxJurisdiction': case 'maermin_tax_settings': case 'maermin_basiszins_overrides': case 'maermin_kap_foreign': return __('scTax', 'Tax details');
       case 'maermin_chart_drawings': return __('scDrawings', 'Chart drawings');
+      case 'maermin_div_autobook': case 'maermin_risk_monitor': case 'maermin_datev_accounts': case 'maermin_gross_net': case 'maermin_hicp_geo':
+        return __('scSettings', 'Settings');
       case 'apiKeys': return __('scKeys', 'API keys');
       default: return null;
     }
@@ -730,12 +778,12 @@
   // reason to wait for an open form.
   function showsChange(w) {
     var data = rebase(buildSnapshot().data, w.from.data, w.target.data).data;
-    return Object.keys(data).some(function (k) { return k !== TX_META_KEY && lsGet(k) !== String(data[k]); });
+    return Object.keys(data).some(function (k) { return k !== TX_META_KEY && stored(k) !== String(data[k]); });
   }
   function apply(w) {
     var merge = function () { return rebase(buildSnapshot().data, w.from.data, w.target.data); };
     var r = merge();
-    if (Object.keys(r.data).some(function (k) { return lsGet(k) !== r.data[k]; })) {
+    if (Object.keys(r.data).some(function (k) { return stored(k) !== r.data[k]; })) {
       emit({ type: 'before-apply' });
       r = merge();
     }
@@ -753,7 +801,10 @@
       // merges again instead of taking old data for an edit.
       if (ok && _transport === w.transport) {
         _answer = null;
-        saveBase(keyHashes(w.target));
+        // A copy without settings (older version) says nothing about them.
+        var next = keyHashes(w.target), last = loadBase() || {};
+        Object.keys(SETTINGS).forEach(function (k) { if (next[k] === undefined && last[k] !== undefined) next[k] = last[k]; });
+        saveBase(next);
         var st = loadState();
         delete st.restore;
         st.rev = w.rev; st.lastHash = a.hash; st.lastSyncAt = Date.now();
@@ -946,6 +997,7 @@
         }
         if (_answer.mode === 'copy') return end(remoteSnap, remote.rev, { pulled: true });
         combine = true;
+        Object.keys(SETTINGS).forEach(function (k) { remoteSnap.data[k] = local.data[k]; });
       }
       // No local edits since the last sync: take the remote state as-is
       // (propagates edits AND deletions made on other devices).

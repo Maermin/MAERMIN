@@ -54,7 +54,7 @@
     var stored = function () { return S && S.settle ? S.settle() : Promise.resolve(true); };
     var work;
     if (vault) {
-      // settings do not sync: when newer synced data is kept, so are they
+      // when newer synced data is kept, so are the settings here
       work = S.importEncryptedBackup(opts.obj, opts.secret, { keepSettings: opts.mode === 'merge' });
     } else {
       var before = B.snapshot(), version = M ? M.getVersion() : null;

@@ -43,6 +43,8 @@
     maermin_trash:             { id: byId, newest: 'deletedAt' },
     maermin_import_log:        { id: byId, newest: 'at' },
     maermin_div_skipped:       { id: function (e) { return typeof e === 'string' ? e : null; } },
+    maermin_kap_foreign:       { id: function (e) { return typeof e === 'string' ? e : null; } },
+    maermin_basiszins_overrides: {},
     maermin_notes:             {},
     maermin_journal:           {},
     maermin_tags:              { in: 'tags' },

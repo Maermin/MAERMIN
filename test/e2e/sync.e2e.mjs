@@ -202,6 +202,28 @@ try {
     await p.done();
   }
 
+  console.log('the tax country is changed on one device:');
+  p = await pair({ transactions: [T(1)], taxJurisdiction: 'at', theme: 'dark' });
+  {
+    const val = (page, k) => page.evaluate((k) => localStorage.getItem(k), k);
+    ok('the new device has the tax country', (await val(p.b, 'taxJurisdiction')) === 'at', await val(p.b, 'taxJurisdiction'));
+    await put(p.b, { theme: 'light', maermin_gross_net: 'gross' });
+    const tax = async (page) => {
+      await page.locator('nav.ui-rail [data-area="taxes"]').click();
+      await page.getByText('Tax Report', { exact: true }).first().click();
+      const x = page.locator('.ui-tax-report select', { has: page.locator('option[value="ch"]') }).first();
+      await x.waitFor({ timeout: 10000 });
+      return x;
+    };
+    await (await tax(p.b)).selectOption('ch');
+    await wait(200); await sync(p.b); await sync(p.a);
+    await wait(400);
+    ok('the open app on the other device calculates with it', (await (await tax(p.a)).inputValue()) === 'ch' && (await p.a.evaluate(() => window.MaerminPrefs.get('grossNet'))) === 'gross', await val(p.a, 'taxJurisdiction'));
+    ok('it keeps its own look, and nothing is reported', (await val(p.a, 'theme')) === 'dark' && (await p.a.getByText(/Changed on two devices/).count()) === 0);
+    ok('no page errors', p.a.errors.length === 0 && p.b.errors.length === 0, p.a.errors.concat(p.b.errors));
+  }
+  await p.done();
+
   console.log('a form is open while the other device\'s changes arrive:');
   p = await pair({ transactions: [T(1), T(2), T(3)] });
   await p.a.bringToFront();
