@@ -42,6 +42,12 @@
   function days(a, b) { return Math.round((Date.parse(ymd(b) + 'T00:00:00Z') - Date.parse(ymd(a) + 'T00:00:00Z')) / DAY); }
   function isTrade(tx) { return tx && (tx.type === 'buy' || tx.type === 'sell') && num(tx.quantity) > 0; }
 
+  // merged and renamed holdings under the symbol they have today
+  function asHoldings(txs) {
+    var CA = W.MaerminCorporateActions || req(function () { return require('./corporate-actions.js'); });
+    return CA ? CA.asHoldings(txs) : txs;
+  }
+
   function flowsOf(txs, opts) {
     opts = opts || {};
     var toEUR = typeof opts.toEUR === 'function' ? opts.toEUR : function (a) { return a; };
@@ -80,7 +86,7 @@
     var R = (W.MaerminReturns || req(function () { return require('./returns-engine.js'); }));
     var valueOf = typeof opts.valueOf === 'function' ? opts.valueOf : function () { return 0; };
     var today = todayISO(opts);
-    var map = flowsOf(txs, opts);
+    var map = flowsOf(asHoldings(txs), opts);
     return Object.keys(map).map(function (k) {
       var h = map[k], r = rowOf(h.flows, num(valueOf(k)), today, R);
       r.key = k; r.category = h.category; r.symbol = h.symbol;
@@ -94,7 +100,7 @@
     var R = (W.MaerminReturns || req(function () { return require('./returns-engine.js'); }));
     var valueOf = typeof opts.valueOf === 'function' ? opts.valueOf : function () { return 0; };
     var today = todayISO(opts);
-    var held = (txs || []).filter(function (tx) { return tx && tx.category !== 'cashflow' && tx.category !== 'options' && tx.category !== 'cash'; });
+    var held = (asHoldings(txs) || []).filter(function (tx) { return tx && tx.category !== 'cashflow' && tx.category !== 'options' && tx.category !== 'cash'; });
     var out = { classes: [], tags: [] };
     if (!D) return out;
     var o = D.options(held, opts.tags);

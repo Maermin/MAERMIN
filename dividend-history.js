@@ -64,7 +64,8 @@
     opts = opts || {};
     var toEUR = typeof opts.toEUR === 'function' ? opts.toEUR : function (a) { return a; };
     var bySym = Object.create(null), first = null; // keys are imported symbols (SEC-023)
-    (txs || []).forEach(function (tx) {
+    var CA = (typeof window !== 'undefined' && window.MaerminCorporateActions) || require('./corporate-actions.js');
+    (CA.withCash(txs, todayISO(opts)) || []).forEach(function (tx) {
       if (!isDiv(tx)) return;
       var key = String(tx.symbol).toUpperCase(), y = yearOf(tx.date);
       var r = bySym[key] || (bySym[key] = { sym: tx.symbol, byYear: {}, total: 0 });

@@ -47,7 +47,7 @@ function PerformanceAttribution({ portfolio, prices, transactions, exchangeRate,
   // Sparerpauschbetrag) instead of a hard-coded flat rate.
   const priceGain = result.totalGain;
   const FX = window.MaerminFxHistory, DH = window.MaerminDividendHistory;
-  const dividendsReceived = !FX || !DH ? 0 : (transactions || [])
+  const dividendsReceived = !FX || !DH ? 0 : (window.MaerminCorporateActions ? window.MaerminCorporateActions.withCash(transactions || [], window.MaerminUtils.todayISO()) : (transactions || []))
     .filter(tx => tx.type === 'dividend')
     .reduce((s, tx) => s + FX.txAmountToEUR(DH.amountOf(tx, 'gross'), tx, exchangeRate, fxAt).value, 0);
   const grossReturn = priceGain + dividendsReceived;

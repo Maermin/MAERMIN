@@ -41,7 +41,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var end = String(year) + '-12-31', start = String(year - 1) + '-12-31';
     var partial = today && today < end;
     var asOf = partial ? today : end;
-    var txs = i.transactions || [];
+    var txs = ((typeof window !== 'undefined' && window.MaerminCorporateActions) || require('./corporate-actions.js')).withCash(i.transactions || [], asOf);
     var upTo = function (d) { return txs.filter(function (t) { var x = ymd(t && t.date); return x && x <= d; }); };
     var a = i.figures(upTo(start), start) || {}, b = i.figures(upTo(asOf), asOf) || {};
     var flows = {};
