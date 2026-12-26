@@ -35,7 +35,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var review = YR.review({ year: i.year, transactions: i.transactions, today: i.today, figures: i.figures });
     if (!review) return null;
     var year = review.year, asOf = review.asOf;
-    var txs = (i.transactions || []).filter(function (t) { return t && ymd(t.date) && ymd(t.date) <= asOf; });
+    var CA = W.MaerminCorporateActions || require('./corporate-actions.js');
+    var txs = CA.withCash(i.transactions || [], asOf).filter(function (t) { return t && ymd(t.date) && ymd(t.date) <= asOf; });
     var inYear = txs.filter(function (t) { return ymd(t.date).slice(0, 4) === String(year); });
     var out = { year: year, partial: review.partial, asOf: asOf, flows: review.flows, counts: review.counts,
       value: null, months: [], points: [], holdings: [], other: null, sales: [], income: [], incomeNet: 0, missing: [], carried: [] };

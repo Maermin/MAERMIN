@@ -3983,6 +3983,46 @@ async function runBuild(browser, label, dir) {
     await context.close();
   }
 
+  // A merger with a cash part: the money counts as received, and the return per
+  // holding goes on under the new symbol instead of ending at -100 %.
+  {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 900 } });
+    await wire(context, external);
+    const page = await context.newPage();
+    const errors = watch(page);
+    const r = {}; let err = '';
+    try {
+      const year = new Date().getFullYear() - 1;
+      await createVault(page, base);
+      await page.evaluate((y) => {
+        localStorage.setItem('maermin_onboarded', '1');
+        localStorage.setItem('maermin_ui_mode', 'advanced');
+        localStorage.setItem('transactions', JSON.stringify([{ id: 'mc1', type: 'buy', category: 'stocks', symbol: 'OLDCO', quantity: 100, price: 10, fees: 0, currency: 'EUR', date: (y - 1) + '-01-10', portfolioId: 'default' }]));
+        localStorage.setItem('maermin_corporate_events', JSON.stringify({ version: 1, events: [{ kind: 'merger', category: 'stocks', symbol: 'OLDCO', newSymbol: 'NEWCO', date: y + '-03-10', num: 3, den: 2, cashPerShare: 1.5, currency: 'EUR' }] }));
+      }, year);
+      await page.waitForTimeout(1500);
+      await unlock(page, base);
+      await page.keyboard.press('Escape');
+      await openView(page, 'returns');
+      await page.locator('[data-testid="hr-irr"]').waitFor({ timeout: 10000 });
+      r.irr = await page.locator('[data-testid="hr-irr"]').innerText();
+      if (process.env.SHOTS) {
+        await page.locator('[data-testid="hr-irr"]').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: join(process.env.SHOTS, 'merger-irr-desktop.png') });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.locator('[data-testid="hr-irr"]').scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+        await page.screenshot({ path: join(process.env.SHOTS, 'merger-irr-phone.png') });
+        await page.setViewportSize({ width: 1366, height: 900 });
+      }
+      await openView(page, 'dividends');
+      r.div = await page.locator('[data-testid="div-last-year"]').innerText();
+    } catch (e) { err = String((e && e.message) || e).slice(0, 300); }
+    ok('merger: the holding goes on under its new symbol in the return per holding', /NEWCO/.test(r.irr || '') && !/OLDCO/.test(r.irr || '') && !/100[.,]0\s?%/.test(r.irr || ''), err || JSON.stringify(r.irr));
+    ok('merger: the cash is in the dividends received that year', /150[.,]00/.test(r.div || ''), err || JSON.stringify(r.div));
+    ok('no page errors in the merger session', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
   // Feature (audit 2026-10-24 E1): one writing tab at a time. A second tab
   // of the same vault is covered by a notice and does not write; "Use here"
   // moves the app over: the first tab saves, locks and shows the notice.
