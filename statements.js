@@ -184,9 +184,15 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
         if (!map || !(amt > 0)) return;
         row = { amount: amt, konto: acc(map[0]), gegenkonto: acc(map[1]), text: bookingText(tx.type) };
       }
-      if (!row || !(row.amount > 0)) return;
-      rows.push({ amount: r2(row.amount), sh: 'S', currency: 'EUR', konto: row.konto, gegenkonto: row.gegenkonto,
-        date: d.slice(8, 10) + d.slice(5, 7), iso: d, beleg: tx.id != null ? String(tx.id).slice(0, 36) : '', text: String(row.text).slice(0, 60) });
+      function push(r) {
+        if (!r || !(r.amount > 0)) return;
+        rows.push({ amount: r2(r.amount), sh: 'S', currency: 'EUR', konto: r.konto, gegenkonto: r.gegenkonto,
+          date: d.slice(8, 10) + d.slice(5, 7), iso: d, beleg: tx.id != null ? String(tx.id).slice(0, 36) : '', text: String(r.text).slice(0, 60) });
+      }
+      push(row);
+      // accrued interest of a bond: paid or received with the trade, but interest
+      var accrued = (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).accruedInterest(tx);
+      if (accrued > 0 && q > 0) push({ amount: eur(accrued, tx, rate, opts.fxAt), konto: acc(tx.type === 'buy' ? 'interest' : 'bank'), gegenkonto: acc(tx.type === 'buy' ? 'bank' : 'interest'), text: __('stmBkAccrued', 'Accrued interest {s}', { s: sym }) });
     });
     rows.sort(function (x, y) { return x.iso < y.iso ? -1 : x.iso > y.iso ? 1 : 0; });
     rows.missingAccounts = Object.keys(used).filter(function (k) { return !a[k]; });

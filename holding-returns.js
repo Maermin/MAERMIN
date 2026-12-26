@@ -25,7 +25,7 @@
 //   capitalFlow(txs, { toEUR, today })
 //     → { months: [{ ym, buys, sells, net }], years: [{ y, buys, sells, net,
 //         months, avg }], total: { buys, sells, net, months, avg } }
-//     Buys incl. fees, sales after fees, every month from the first trade to
+//     Buys incl. fees and accrued interest, sales after fees with it, every month from the first trade to
 //     this month; avg = net per month (this year: the months so far).
 // ============================================================================
 (function () {
@@ -161,7 +161,8 @@
       var ym = ymd(tx.date).slice(0, 7);
       var g = num(tx.quantity) * num(tx.price), fee = Math.max(0, num(tx.fees));
       var m = by[ym] || (by[ym] = { buys: 0, sells: 0 });
-      if (tx.type === 'buy') m.buys += num(toEUR(g + fee, tx)); else m.sells += num(toEUR(g - fee, tx));
+      var acc = (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).accruedInterest(tx);
+      if (tx.type === 'buy') m.buys += num(toEUR(g + fee + acc, tx)); else m.sells += num(toEUR(g - fee + acc, tx));
       if (!first || ym < first) first = ym;
     });
     var out = { months: [], years: [], total: { buys: 0, sells: 0, net: 0, months: 0, avg: 0 } };
