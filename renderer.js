@@ -332,8 +332,7 @@ function InvestmentTracker() {
     const L = window.MaerminLedger, out = {};
     if (!L || !L.clearingBalance) return out;
     // cash received in a merger is on the account too (not booked by hand)
-    const CA = window.MaerminCorporateActions, ids = new Set((transactions || []).map((tx) => tx && tx.id));
-    const cashTx = (transactions || []).concat((CA ? CA.adjust(transactions || []) : []).filter((tx) => tx && tx.caEventId && tx.type === 'dividend' && !ids.has(tx.id)));
+    const CA = window.MaerminCorporateActions, cashTx = CA ? CA.withCash(transactions || []) : (transactions || []);
     (portfolios || []).forEach((p) => {
       const c = p && p.clearing;
       if (!c || !c.enabled) return;

@@ -163,7 +163,8 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     var used = {};
     function acc(k) { used[k] = true; return a[k] ? String(a[k]) : ''; }
     var rows = [];
-    (transactions || []).forEach(function (tx) {
+    var CA = (typeof window !== 'undefined' && window.MaerminCorporateActions) || require('./corporate-actions.js');
+    (CA.withCash(transactions, (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO()) || []).forEach(function (tx) {
       if (!tx || parseInt(ymd(tx.date).slice(0, 4), 10) !== year || tx.category === 'options') return;
       var d = ymd(tx.date), fees = Math.max(0, num(tx.fees)), q = num(tx.quantity), sym = String(tx.symbol || '').toUpperCase();
       var asset = tx.category === 'crypto' ? 'crypto' : 'securities';

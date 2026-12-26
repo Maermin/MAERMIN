@@ -56,6 +56,9 @@
     var rate = num(opts.exchangeRate), fxAt = typeof opts.fxAt === 'function' ? opts.fxAt : null;
     var today = opts.today || (typeof window !== 'undefined' && window.MaerminUtils ? window.MaerminUtils : require('./utils.js')).todayISO();
     var value = num(opts.securitiesValueEUR);
+    // cash received in a merger is money received too
+    var CA = W.MaerminCorporateActions || req(function () { return require('./corporate-actions.js'); });
+    if (CA) txs = CA.withCash(txs, today);
     var eur = function (amount, tx) {
       if (F && F.txAmountToEUR) return F.txAmountToEUR(num(amount), tx, rate, fxAt).value;
       var r = tx.currency === 'USD' ? ((fxAt && fxAt(tx.date)) || rate || 1) : 1;

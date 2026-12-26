@@ -344,6 +344,31 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     });
   }
 
+  // PURE. The bookings plus the cash received in mergers, for figures about money
+  // received (the input itself when there is none). upTo: no cash after that day.
+  // Rows that already have the cash of an event do not get it twice.
+  function withCash(transactions, upTo, state, eventState) {
+    var ev = eventState === undefined ? loadEvents() : normalizeEvents(eventState);
+    if (!Array.isArray(transactions) || !ev.events.some(function (e) { return e.kind === 'merger' && e.cashPerShare > 0; })) return transactions;
+    var cash = adjust(transactions, state === undefined ? load() : state, ev).filter(function (tx) {
+      return tx && tx.caEventId && tx.type === 'dividend' && transactions.indexOf(tx) === -1 && !(upTo && tx.date > upTo);
+    });
+    return cash.length ? transactions.concat(cash) : transactions;
+  }
+
+  // PURE. The rows as the holdings they became: adjust(), and what a holding paid
+  // before a merger or a new symbol follows it. For figures per holding.
+  function asHoldings(transactions, state, eventState) {
+    var ev = eventState === undefined ? loadEvents() : normalizeEvents(eventState);
+    var rows = adjust(transactions, state === undefined ? load() : state, ev);
+    if (!Array.isArray(rows)) return rows;
+    ev.events.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (e) {
+      if (e.kind === 'spinoff') return;
+      rows = rows.map(function (tx) { return tx && !isTrade(tx) && tx.symbol && sameAsset(tx, e) && before(tx, e.date) ? renamed(tx, e) : tx; });
+    });
+    return rows;
+  }
+
   // ---- the daily value path ---------------------------------------------------
   function keyFor(category, symbol) { return String(category || 'crypto') + '|' + String(symbol || '').trim().toUpperCase(); }
 
@@ -649,7 +674,7 @@ function __(k, f, v) { return (typeof window !== 'undefined' && window.MaerminI1
     listFor: listFor,
     detectForSymbol: detectForSymbol,
     EVENTS_KEY: EVENTS_KEY,
-    withSuccessors: withSuccessors,
+    withSuccessors: withSuccessors, withCash: withCash, asHoldings: asHoldings,
     pathView: pathView,
     normalizeEvents: normalizeEvents,
     loadEvents: loadEvents,
