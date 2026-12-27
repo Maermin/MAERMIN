@@ -2368,7 +2368,7 @@ async function runBuild(browser, label, dir) {
         row({ id: 'r1', type: 'buy', symbol: 'ethereum', symbolName: 'ETH', quantity: 0.4, price: 2500, date: y + '-01-01', notes: ct + 'Staking · X' })]));
     });
     await page.waitForTimeout(1500);
-    let err = '', note = '', cls = '', swaps = '', tax = '';
+    let err = '', note = '', cls = '', swaps = '', tax = '', zero = '';
     try {
       await unlock(page, base);
       await page.keyboard.press('Escape');
@@ -2383,10 +2383,13 @@ async function runBuild(browser, label, dir) {
       await at.waitFor({ timeout: 8000 });
       swaps = await at.innerText();
       tax = await page.locator('[data-testid="at-crypto"]').innerText();
+      zero = await page.locator('[data-testid="at-zero-cost"]').innerText();
+      if (process.env.SHOTS) for (const [n, w] of [['desktop', 1366], ['phone', 390]]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(500); await page.locator('[data-testid="at-zero-cost"]').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(process.env.SHOTS, 'at-zero-' + n + '.png') }); }
     } catch (e) { err = e.message.split('\n')[0]; }
     ok('T-09: staking income is named with its value (1,000.00)', /1 receipt of staking/.test(note) && /1,000\.00/.test(note), err || note);
     ok('T-13: Xetra-Gold can be classified and starts as a private sale', cls === 'private', err || cls);
     ok('T-08: Austria lists the swap BTC → ETH and taxes no crypto gain', /BTC → ETH/.test(swaps) && /\b0\.00/.test(tax), err || tax + ' | ' + swaps.slice(0, 300));
+    ok('Austria names the staking receipt that has a cost of 0', /1 receipt from staking/.test(zero), err || zero);
     ok('no page errors in the crypto and gold tax session', errors.length === 0, errors.join(' | '));
     await context.close();
   }
